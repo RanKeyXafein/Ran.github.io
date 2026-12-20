@@ -244,8 +244,6 @@
       center/38% no-repeat;
   }
   .item .price s.asli{display:block;font-size:11.5px;font-weight:700;color:var(--ink-dim);text-decoration:line-through;text-decoration-color:var(--pri);text-decoration-thickness:2px;margin-bottom:1px}
-  .item .price em.hemat{position:absolute;top:17px;left:17px;z-index:2;font-style:normal;font-size:10.5px;font-weight:800;color:var(--ok);background:var(--ok-bg);padding:3px 9px;border-radius:999px;white-space:nowrap;border:2px solid #fff;box-shadow:0 6px 12px -8px rgba(75,37,53,.45)}
-  html[data-theme="dark"] .item .price em.hemat{border-color:var(--cardpink)}
   .item-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:6px;row-gap:3px;padding:11px 5px 0;flex:1;min-width:0}
   .item .name{grid-column:1/-1;font-size:14px;font-weight:800;line-height:1.22;color:var(--ink);
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.44em}
@@ -571,6 +569,19 @@
   .line .l-amt s.l-asli{font-size:12px;font-weight:700;color:var(--ink-dim);text-decoration-color:var(--pri);text-decoration-thickness:2px;margin-right:2px}
   .cz-pill small s.cz-asli{color:var(--ink-dim);font-weight:700;text-decoration-color:var(--pri);text-decoration-thickness:2px;margin-right:2px}
   .cz-pill.sel small s.cz-asli{color:rgba(255,255,255,.8);text-decoration-color:#fff}
+
+  /* ---------- MENU MENUNGGU DATA API ---------- */
+  .menu-gate{display:none;flex-direction:column;align-items:center;text-align:center;gap:8px;margin-top:30px;padding:38px 22px;border-radius:34px;background:var(--cardpink);box-shadow:0 14px 24px -20px var(--pri-glow)}
+  .menu-gate b{font-family:var(--font-h);font-size:20px;font-weight:600;color:var(--ink)}
+  .menu-gate small{font-size:13px;font-weight:700;color:var(--ink-dim);max-width:300px;line-height:1.4}
+  .gate-btn{margin-top:8px;border:none;cursor:pointer;padding:13px 28px;border-radius:999px;background:var(--btn);color:#fff;font-family:var(--font-h);font-size:15.5px;font-weight:600;box-shadow:var(--shadow)}
+  body.menu-gated .menu-gate{display:flex}
+  body.menu-gated #menuRoot,body.menu-gated #catnav,body.menu-gated #apiStatus{display:none !important}
+  .spin{display:inline-block;width:34px;height:34px;border-radius:50%;border:4px solid var(--pri-soft);border-top-color:var(--pri);animation:spin .8s linear infinite}
+  .outlet-loading{display:flex;align-items:center;justify-content:center;gap:12px}
+  .outlet-loading .spin{width:20px;height:20px;border-width:3px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){.spin{animation:spin 1.6s linear infinite !important}}
 </style>
 </head>
 <body>
@@ -633,7 +644,7 @@
   </nav>
 
 
-  <main id="menu"><div id="menuRoot"></div></main>
+  <main id="menu"><div class="menu-gate" id="menuGate"></div><div id="menuRoot"></div></main>
 
   <footer>
     <span class="foot-heart" aria-hidden="true"></span>Bluckeys JasDor · WA 089522708062<br>Harga sudah termasuk Diskon 50% Kopi Kenangan + Fee · Other menu by request
@@ -1846,7 +1857,7 @@ const CATEGORIES = [
       ? `${rupiah(it.price)} <span style="opacity:.55">/ ${rupiah(it.priceLarge)}</span>`
       : rupiah(it.price);
     if(it.apiPrice > it.price){
-      return `<s class="asli">${rupiah(it.apiPrice)}</s>${base}<em class="hemat">Hemat s/d ${rupiah(it.apiPrice - it.price)}</em>`;
+      return `<s class="asli">${rupiah(it.apiPrice)}</s>${base}`;
     }
     return base;
   }
@@ -1870,18 +1881,6 @@ const CATEGORIES = [
     }
     return v;
   }
-  // Hemat untuk seluruh keranjang. payItems = yang dibayar customer untuk menu (tanpa tas belanja).
-  function savingInfo(payItems){
-    if(!cartLines.length || !menuOutletId) return null;
-    let asli = 0;
-    for(const l of cartLines){
-      if(!(l.asli > 0) || l.asliOutlet !== menuOutletId) return null;
-      asli += l.asli * l.qty;
-    }
-    const hemat = asli - payItems;
-    return hemat > 0 ? { asli, hemat } : null;
-  }
-
   function czUnitPrice(){
     const { item, size, showBean, bean, addons } = czState;
     const base = item.hasSize && size === "L" ? item.priceLarge : item.price;
@@ -2519,8 +2518,13 @@ const CATEGORIES = [
       outletResults.classList.remove("open");
       return;
     }
-    const matches = searchOutlets(cleanOutletQ(storeAddrEl.value));
-    renderOutletResults(matches);
+    const qq = cleanOutletQ(storeAddrEl.value).trim();
+    if(apiDown){ renderOutletResults(searchOutlets(qq)); return; }
+    outletMatches = []; outletActiveIndex = -1;
+    outletResults.innerHTML = qq.length < 3
+      ? '<div class="outlet-empty">Ketik minimal 3 huruf nama outlet atau kotanya.</div>'
+      : '<div class="outlet-empty outlet-loading">' + SPIN + 'Mencari outlet\u2026</div>';
+    outletResults.classList.add("open");
   }
 
   storeAddrEl.addEventListener("keydown", e => {
@@ -2786,6 +2790,28 @@ const CATEGORIES = [
     }
   }
 
+  // ---- Menu hanya tampil setelah data dari API ada. Sebelum itu: ajakan pilih outlet atau tanda loading. ----
+  const menuGateEl = document.getElementById("menuGate");
+  const SPIN = '<span class="spin" aria-hidden="true"></span>';
+  let gateState = "pilih";
+  function setGate(st){
+    gateState = st;
+    document.body.classList.toggle("menu-gated", st !== "ready");
+    if(st === "loading"){
+      menuGateEl.innerHTML = SPIN + '<b>Memuat menu dari outlet\u2026</b><small>Sebentar ya, harga dan stok lagi diambil.</small>';
+    }else if(st === "pilih"){
+      menuGateEl.innerHTML = '<b>Pilih outlet dulu</b><small>Menu, stok, dan harga ditampilkan sesuai outlet yang kamu pilih.</small><button type="button" class="gate-btn" id="gateBtn">Pilih outlet</button>';
+      document.getElementById("gateBtn").addEventListener("click", () => document.getElementById("outletCard").click());
+    }
+  }
+  const outletKosong = () => !pickedOutlet && storeAddrEl.value.trim() === "";
+  // Cari menu dan Quick Generate memakai data lokal, jadi ikut ditahan sampai menu dari API tampil.
+  document.addEventListener("click", e => {
+    if(gateState === "ready" || !e.target.closest("#searchOpenBtn, #quickGenOpenBtn")) return;
+    e.preventDefault(); e.stopPropagation();
+    document.getElementById("outletCard").click();
+  }, true);
+
   function apiOutletName(s){
     return (s || "").replace(/^\s*kopi\s+kenangan\s*[-–:]?\s*/i, "").trim();
   }
@@ -2798,8 +2824,9 @@ const CATEGORIES = [
     if(apiDown || pickedOutlet || q.length < 3) return;
     apiOutletTimer = setTimeout(async () => {
       const res = await menuApi("/menu/kopken/outlets?q=" + encodeURIComponent(q));
-      if(!res || !Array.isArray(res.outlets)) return;
       if(pickedOutlet || cleanOutletQ(storeAddrEl.value).trim() !== q) return;
+      // API gagal: baru pakai daftar lokal supaya form tetap bisa dipakai
+      if(!res || !Array.isArray(res.outlets)){ renderOutletResults(searchOutlets(q)); return; }
       const fromApi = res.outlets.map(x => {
         const n = apiOutletName(x.name);
         const o = { n, a: x.address || "", id: x.id, open: typeof x.open === "boolean" ? x.open : null, _n: outletNorm(n) };
@@ -2807,9 +2834,7 @@ const CATEGORIES = [
         if(lokal){ if(lokal.p) o.p = lokal.p; if(lokal.c) o.c = lokal.c; }
         return o;
       });
-      const sudah = new Set(fromApi.map(o => o._n));
-      const lokalSisa = searchOutlets(q).filter(l => !sudah.has(l._n));
-      renderOutletResults(fromApi.concat(lokalSisa));
+      renderOutletResults(fromApi);
     }, 500);
   }
   storeAddrEl.addEventListener("input", apiOutletLookup);
@@ -3024,6 +3049,12 @@ const CATEGORIES = [
   async function syncOutletMenu(){
     const seq = ++menuSeq;
     let o = pickedOutlet;
+    if(!o){
+      menuOutletId = null; resetOutletMenu();
+      setGate(apiDown || !outletKosong() ? "ready" : "pilih");
+      return;
+    }
+    if(!(o.id && o.id === menuOutletId)) setGate("loading");
     if(o && !o.id && !o._tried){
       o._tried = true;
       const res = await menuApi("/menu/kopken/outlets?q=" + encodeURIComponent(o.n));
@@ -3032,13 +3063,14 @@ const CATEGORIES = [
       if(seq !== menuSeq) return;
     }
     const id = o && o.id ? o.id : null;
-    if(id === menuOutletId) return;
-    if(!id){ menuOutletId = null; resetOutletMenu(); return; }
+    if(id === menuOutletId){ setGate("ready"); return; }
+    if(!id){ menuOutletId = null; resetOutletMenu(); setGate("ready"); return; }
     const data = await menuApi("/menu/kopken/outlets/" + encodeURIComponent(id));
     if(seq !== menuSeq) return;
-    if(!data){ menuOutletId = null; resetOutletMenu(); return; }
+    if(!data){ menuOutletId = null; resetOutletMenu(); setGate("ready"); return; }
     menuOutletId = id;
     applyOutletMenu(data);
+    setGate("ready");
   }
 
   // Jalan tiap pilihan outlet berubah (updatePremOutletNote dipanggil dari pickOutlet dan saat kolom dikosongkan).
@@ -3048,6 +3080,7 @@ const CATEGORIES = [
   const _render = render;
   render = function(){ _render(); if(typeof updateStockNote === "function") updateStockNote(); };
 
+  setGate("pilih");
 
   // ================= TAMPILAN BARU (app-style) =================
   (function(){
