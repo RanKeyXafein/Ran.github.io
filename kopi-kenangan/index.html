@@ -484,6 +484,11 @@
     .form-row label{font-size:9.5px}
     .toggle-btn{font-size:11px;padding:5px 13px}
   }
+
+  .item.sold-out{opacity:.55}
+  .item.sold-out .pilih-btn{background:#d9d0bd;color:#7a6b53;border-color:#d9d0bd;cursor:not-allowed;pointer-events:none}
+  .api-status{display:none;margin-top:6px;font-family:'Inter',sans-serif;font-size:11px;line-height:1.4;border-radius:6px;padding:6px 8px;background:#e3f8ec;color:#1b6b40}
+  .api-status.warn{background:#fce8e8;color:#a63a2a}
 </style>
 <body>
 
@@ -586,6 +591,7 @@
           </div>
           <p id="premOutletNote" style="display:none;margin-top:6px;font-family:'Inter',sans-serif;font-size:11px;color:#a06000;background:#fef3e2;border-radius:6px;padding:6px 8px;line-height:1.4">⚠️ Outlet ini mall/gedung (harga lebih tinggi dari outlet reguler) — otomatis ada tambahan <strong>+Rp3.000</strong> di total.</p>
         </div>
+        <p class="api-status" id="apiStatus"></p>
         <div class="form-row" id="deliveryRow" style="display:none">
           <label for="deliveryAddr">Alamat delivery <small style="opacity:.7;font-size:9px;text-transform:none;letter-spacing:0">— Ongkir Terpisah : Hubungi admin for detail</small></label>
           <textarea id="deliveryAddr" placeholder="cth. Jl. Kenangan No. 12, RT 03..."></textarea>
@@ -1541,7 +1547,7 @@
 
   function openCustomizeModal(itemId){
     const item = ALL.find(x => x.id === itemId);
-    if(!item) return;
+    if(!item || item.soldOut) return;
 
     czState = {
       item,
@@ -2050,7 +2056,11 @@
     }
     outletResults.innerHTML = matches.slice(0, 25).map((o, i) => {
       const hasAddr = !!o.a;
-      const badge = hasAddr
+      const badge = o.open === true
+        ? '<span class="outlet-status buka">Buka</span>'
+        : o.open === false
+        ? '<span class="outlet-status tutup">Tutup</span>'
+        : hasAddr
         ? '<span class="outlet-status buka">Ada Alamat</span>'
         : '<span class="outlet-status tutup" style="background:#fef3e2;color:#a06000">Isi Manual</span>';
       return `<button type="button" class="outlet-item" data-index="${i}">
@@ -2344,6 +2354,146 @@
   document.addEventListener("keydown", e => {
     if(e.key === "Escape" && quickGenOverlay.classList.contains("open")) closeQuickGen();
   });
+
+
+  // ---- API MENU (lewat proxy /api/menu, kunci ada di server) ----
+  const API_PATH = "/api/menu";
+  const apiCache = new Map();
+  let apiDown = false;
+
+  async function menuApi(path){
+    if(apiDown) return null;
+    if(apiCache.has(path)) return apiCache.get(path);
+    try{
+      const r = await fetch(API_PATH + "?path=" + encodeURIComponent(path), { headers:{ Accept:"application/json" } });
+      const j = await r.json().catch(() => null);
+      // 404/405 tanpa bentuk error API = proxy belum dipasang (hosting statis), matikan fitur API.
+      if((r.status === 404 || r.status === 405) && !(j && j.error && j.error.code && j.error.code !== "ditolak")){ apiDown = true; return null; }
+      if(!r.ok || !j) return null;
+      apiCache.set(path, j);
+      return j;
+    }catch(e){
+      return null;
+    }
+  }
+
+  function apiOutletName(s){
+    return (s || "").replace(/^\s*kopi\s+kenangan\s*[-–:]?\s*/i, "").trim();
+  }
+
+  // Pencarian outlet: lokal tampil langsung, hasil API menyusul dan digabung.
+  let apiOutletTimer = null;
+  function apiOutletLookup(){
+    clearTimeout(apiOutletTimer);
+    const q = storeAddrEl.value.trim();
+    if(apiDown || pickedOutlet || q.length < 3) return;
+    apiOutletTimer = setTimeout(async () => {
+      const res = await menuApi("/menu/kopken/outlets?q=" + encodeURIComponent(q));
+      if(!res || !Array.isArray(res.outlets)) return;
+      if(pickedOutlet || storeAddrEl.value.trim() !== q) return;
+      const fromApi = res.outlets.map(x => {
+        const n = apiOutletName(x.name);
+        const o = { n, a: x.address || "", id: x.id, open: typeof x.open === "boolean" ? x.open : null, _n: outletNorm(n) };
+        const lokal = OUTLETS.find(l => l._n === o._n);
+        if(lokal){ if(lokal.p) o.p = lokal.p; if(lokal.c) o.c = lokal.c; }
+        return o;
+      });
+      const sudah = new Set(fromApi.map(o => o._n));
+      const lokalSisa = searchOutlets(q).filter(l => !sudah.has(l._n));
+      renderOutletResults(fromApi.concat(lokalSisa));
+    }, 500);
+  }
+  storeAddrEl.addEventListener("input", apiOutletLookup);
+  storeAddrEl.addEventListener("paste", () => setTimeout(apiOutletLookup, 0));
+
+  // Stok dan foto per outlet.
+  const apiStatus = document.getElementById("apiStatus");
+  let menuOutletId = null;
+  let menuSeq = 0;
+
+  function itemRow(it){ return menuRoot.querySelector('.item[data-id="' + it.id + '"]'); }
+
+  function resetOutletMenu(){
+    ALL.forEach(it => {
+      if(!it.soldOut && !it.apiImg) return;
+      it.soldOut = false; it.apiImg = null;
+      const row = itemRow(it); if(!row) return;
+      row.classList.remove("sold-out");
+      const btn = row.querySelector(".pilih-btn"); if(btn) btn.textContent = "Pilih";
+      const ai = row.querySelector(".api-thumb");
+      if(ai){ ai.remove(); row.classList.add("no-photo"); }
+    });
+    apiStatus.style.display = "none";
+  }
+
+  function applyOutletMenu(data){
+    const map = new Map();
+    (data.groups || []).forEach(g => (g.products || []).forEach(p => {
+      const k = outletNorm((p.name || "").replace(/\(.*?\)/g, ""));
+      const prev = map.get(k);
+      if(!prev) map.set(k, { sold: !!p.sold_out, image: p.image || null });
+      else { prev.sold = prev.sold && !!p.sold_out; prev.image = prev.image || p.image || null; }
+    }));
+    let cocok = 0;
+    ALL.forEach(it => {
+      const p = map.get(outletNorm(it.name.replace(/\(.*?\)/g, "")));
+      if(p) cocok++;
+      it.soldOut = !!(p && p.sold);
+      it.apiImg = p ? p.image : null;
+      const row = itemRow(it); if(!row) return;
+      row.classList.toggle("sold-out", it.soldOut);
+      const btn = row.querySelector(".pilih-btn"); if(btn) btn.textContent = it.soldOut ? "Habis" : "Pilih";
+      const ada = row.querySelector(".api-thumb");
+      if(!it.img && it.apiImg && !ada){
+        const im = document.createElement("img");
+        im.className = "thumb api-thumb"; im.loading = "lazy"; im.alt = it.name; im.referrerPolicy = "no-referrer";
+        im.onerror = () => { im.remove(); row.classList.add("no-photo"); };
+        im.src = it.apiImg;
+        row.insertBefore(im, row.firstChild);
+        row.classList.remove("no-photo");
+      }
+    });
+    console.info("[menu API] cocok " + cocok + " dari " + ALL.length + " menu");
+    updateStockNote();
+  }
+
+  function updateStockNote(){
+    if(!menuOutletId){ apiStatus.style.display = "none"; return; }
+    const habis = ALL.filter(it => it.soldOut);
+    const dikeranjang = habis.filter(it => cartLines.some(l => l.itemId === it.id));
+    apiStatus.classList.toggle("warn", dikeranjang.length > 0);
+    apiStatus.textContent = dikeranjang.length
+      ? "Menu habis di outlet ini, hapus dari pesanan: " + dikeranjang.map(it => it.name).join(", ")
+      : "Stok dicek langsung dari outlet ini · " + (habis.length ? habis.length + " menu sedang habis" : "semua menu tersedia");
+    apiStatus.style.display = "block";
+  }
+
+  async function syncOutletMenu(){
+    const seq = ++menuSeq;
+    let o = pickedOutlet;
+    if(o && !o.id && !o._tried){
+      o._tried = true;
+      const res = await menuApi("/menu/kopken/outlets?q=" + encodeURIComponent(o.n));
+      const hit = res && Array.isArray(res.outlets) && res.outlets.find(x => outletNorm(apiOutletName(x.name)) === outletNorm(o.n));
+      if(hit) o.id = hit.id;
+      if(seq !== menuSeq) return;
+    }
+    const id = o && o.id ? o.id : null;
+    if(id === menuOutletId) return;
+    if(!id){ menuOutletId = null; resetOutletMenu(); return; }
+    const data = await menuApi("/menu/kopken/outlets/" + encodeURIComponent(id));
+    if(seq !== menuSeq) return;
+    if(!data){ menuOutletId = null; resetOutletMenu(); return; }
+    menuOutletId = id;
+    applyOutletMenu(data);
+  }
+
+  // Jalan tiap pilihan outlet berubah (updatePremOutletNote dipanggil dari pickOutlet dan saat kolom dikosongkan).
+  const _updatePrem = updatePremOutletNote;
+  updatePremOutletNote = function(){ _updatePrem(); syncOutletMenu(); };
+
+  const _render = render;
+  render = function(){ _render(); if(typeof updateStockNote === "function") updateStockNote(); };
 
   render();
 
