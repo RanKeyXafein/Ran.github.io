@@ -1,6 +1,9 @@
 // SEMENTARA. Hapus file ini dan env PROBE_TOKEN setelah selesai dipakai.
 // Gunanya: mencari alamat endpoint detail produk (opsi Suhu, Susu, Topping) di API.
 // Kunci API tetap di server (MENU_API_KEY). Halaman ini hanya bisa dibuka kalau token cocok.
+//
+// Pakai:  /api/probe?t=TOKEN&cari=grand
+//         (otomatis ambil outlet pertama yang ketemu, lalu coba beberapa alamat detail produk)
 
 const BASE = 'https://kopsu.app/api/v1';
 
@@ -11,6 +14,17 @@ function cariProduk(node, hasil) {
   Object.values(node).forEach((n) => cariProduk(n, hasil));
 }
 
+function cariId(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const n of node) { const r = cariId(n); if (r) return r; }
+    return null;
+  }
+  if (node.id !== undefined && (node.name || node.address)) return node.id;
+  for (const v of Object.values(node)) { const r = cariId(v); if (r) return r; }
+  return null;
+}
+
 async function panggil(path, key) {
   try {
     const r = await fetch(BASE + path, {
@@ -18,46 +32,54 @@ async function panggil(path, key) {
       signal: AbortSignal.timeout(8000),
     });
     const teks = await r.text();
-    return { path, status: r.status, isi: teks.slice(0, 2500) };
+    let json = null;
+    try { json = JSON.parse(teks); } catch { /* bukan json */ }
+    return { path, status: r.status, teks, json };
   } catch (e) {
-    return { path, status: 'gagal', isi: String(e && e.message) };
+    return { path, status: 'gagal', teks: String(e && e.message), json: null };
   }
 }
+
+const ringkas = (h) => ({ path: h.path, status: h.status, isi: h.teks.slice(0, 2500) });
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  const kirim = (kode, obj) => res.status(kode).end(JSON.stringify(obj, null, 2));
 
   const TOKEN = process.env.PROBE_TOKEN;
   const KEY = process.env.MENU_API_KEY;
   const q = new URL(req.url, 'http://x').searchParams;
-  if (req.method !== 'GET' || !TOKEN || q.get('t') !== TOKEN) {
-    return res.status(403).end(JSON.stringify({ error: 'ditolak' }));
-  }
-  if (!KEY) return res.status(500).end(JSON.stringify({ error: 'MENU_API_KEY belum diisi' }));
+  if (req.method !== 'GET' || !TOKEN || q.get('t') !== TOKEN) return kirim(403, { error: 'ditolak' });
+  if (!KEY) return kirim(500, { error: 'MENU_API_KEY belum diisi' });
 
   // Mode bebas: ?path=/menu/kopken/...
   const bebas = q.get('path');
   if (bebas) {
     if (!/^\/menu\/kopken\/[A-Za-z0-9_.:\/?=&%+-]{1,200}$/.test(bebas) || bebas.includes('..')) {
-      return res.status(403).end(JSON.stringify({ error: 'path ditolak' }));
+      return kirim(403, { error: 'path ditolak' });
     }
-    return res.status(200).end(JSON.stringify(await panggil(bebas, KEY), null, 2));
+    return kirim(200, ringkas(await panggil(bebas, KEY)));
   }
 
-  // Mode otomatis: ?outlet=ID
-  const oid = q.get('outlet') || '';
-  if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(oid)) {
-    return res.status(400).end(JSON.stringify({ error: 'isi ?outlet=ID_OUTLET' }));
+  // Tentukan outlet: ?outlet=ID atau ?cari=nama
+  let oid = q.get('outlet') || '';
+  const cari = q.get('cari') || '';
+  let pencarian = null;
+  if (!oid && cari) {
+    if (!/^[A-Za-z0-9 %._~+-]{2,60}$/.test(cari)) return kirim(400, { error: 'kata cari tidak valid' });
+    pencarian = await panggil('/menu/kopken/outlets?q=' + encodeURIComponent(cari), KEY);
+    oid = String(cariId(pencarian.json) || '');
+    if (!oid) return kirim(200, { catatan: 'outlet tidak ketemu', pencarian: ringkas(pencarian) });
   }
+  if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(oid)) return kirim(400, { error: 'isi ?cari=nama atau ?outlet=ID' });
+
   const menu = await panggil('/menu/kopken/outlets/' + oid, KEY);
-  let data = null;
-  try { data = JSON.parse(menu.isi.length >= 2500 ? await (await fetch(BASE + '/menu/kopken/outlets/' + oid, { headers: { 'X-API-Key': KEY } })).text() : menu.isi); } catch { /* biarin */ }
   const dapat = [];
-  cariProduk(data, dapat);
+  cariProduk(menu.json, dapat);
   const contoh = dapat.find((p) => /latte|americano/i.test(p.name || '')) || dapat[0];
   if (!contoh) {
-    return res.status(200).end(JSON.stringify({ catatan: 'tidak ada produk has_options=true', menu }, null, 2));
+    return kirim(200, { catatan: 'tidak ada produk has_options=true', outlet_id: oid, menu: ringkas(menu) });
   }
   const pid = encodeURIComponent(contoh.id);
   const kandidat = [
@@ -68,6 +90,6 @@ module.exports = async function handler(req, res) {
     '/menu/kopken/outlets/' + oid + '/products/' + pid + '/options',
   ];
   const hasil = [];
-  for (const p of kandidat) hasil.push(await panggil(p, KEY));
-  return res.status(200).end(JSON.stringify({ produk_contoh: { id: contoh.id, name: contoh.name }, hasil }, null, 2));
+  for (const p of kandidat) hasil.push(ringkas(await panggil(p, KEY)));
+  return kirim(200, { outlet_id: oid, produk_contoh: { id: contoh.id, name: contoh.name }, hasil });
 };
