@@ -2109,9 +2109,21 @@ const CATEGORIES = [
     updatePremOutletNote();
   }
 
-  function selectPicked(){ if(pickedOutlet) setTimeout(() => { try{ storeAddrEl.select(); storeAddrEl.setSelectionRange(0, storeAddrEl.value.length); }catch(_){} }, 0); }
-  storeAddrEl.addEventListener("focus", selectPicked);
-  storeAddrEl.addEventListener("click", selectPicked);
+  // Sentuh kolom setelah outlet dipilih: kolom dikosongkan supaya langsung bisa mengetik outlet baru.
+  // Kalau tidak jadi mengetik apa-apa, pilihan sebelumnya dikembalikan.
+  let lastPicked = null;
+  storeAddrEl.addEventListener("focus", () => {
+    if(!pickedOutlet) return;
+    lastPicked = pickedOutlet;
+    storeAddrEl.value = "";
+    handleStoreAddrChange();
+  });
+  storeAddrEl.addEventListener("blur", () => {
+    setTimeout(() => {
+      if(lastPicked && !pickedOutlet && storeAddrEl.value.trim() === ""){ pickOutlet(lastPicked); }
+      lastPicked = null;
+    }, 250);
+  });
   storeAddrEl.addEventListener("input", handleStoreAddrChange);
   storeAddrEl.addEventListener("cut", () => setTimeout(handleStoreAddrChange, 0));
   storeAddrEl.addEventListener("paste", () => setTimeout(handleStoreAddrChange, 0));
