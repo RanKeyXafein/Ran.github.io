@@ -1884,13 +1884,20 @@ const CATEGORIES = [
     const el = row && row.querySelector(".price");
     if(el) el.innerHTML = priceHTML(it);
   }
+  // Harga asli Large: dihitung dari harga jual Large milikmu (50% x asli + 5.000), ditambah selisih harga Reguler API terhadap patokan.
+  // Selisih ini otomatis menangkap outlet premium (+5.000) atau kenaikan harga resmi.
+  function officialLarge(it){
+    // Harga asli Large = harga asli Reguler dari API + selisih Large dari opsi Size API. Kalau belum ada dari API, tidak ditampilkan.
+    if(!(it.apiPrice > 0) || !it.hasSize || !it._opts || it._opts.sizeL == null) return null;
+    return it.apiPrice + it._opts.sizeL;
+  }
   // Harga asli satu porsi sesuai pilihan di modal. null kalau ada bagian yang belum diketahui dari API.
   function czOfficialUnit(){
     const { item, size, showBean, bean, addons } = czState;
     if(!(item.apiPrice > 0)) return null;
     const O = item._opts;
     let v = item.apiPrice;
-    if(item.hasSize && size === "L"){ if(!O || O.sizeL == null) return null; v += O.sizeL; }
+    if(item.hasSize && size === "L"){ const aL = officialLarge(item); if(aL == null) return null; v = aL; }
     if(showBean && bean === BEAN_OPTIONS[1]){ if(!O || O.beanExtra == null) return null; v += O.beanExtra; }
     for(const n of (addons || [])){
       const x = O && O.addonExtra ? O.addonExtra[n] : null;
@@ -1909,7 +1916,7 @@ const CATEGORIES = [
   function renderCustomizeModal(){
     const { item, showSize, showIceSweet, size, sweetness, ice, note, qty, suhu, showBean, bean, addons } = czState;
     const unit = czUnitPrice();
-    const asliL = (item.apiPrice > 0 && item._opts && item._opts.sizeL != null) ? item.apiPrice + item._opts.sizeL : null;
+    const asliL = officialLarge(item);
     const asliLHtml = (asliL && asliL > item.priceLarge) ? `<s class="cz-asli">${rupiah(asliL)}</s> ` : "";
     const keepScroll = customizeBox.scrollTop;
     const O = czOpts(item);
@@ -2748,7 +2755,7 @@ const CATEGORIES = [
           if(r.item.apiPrice > 0){
             const isL = r.item.hasSize && r.size === "large";
             if(!isL) asli = r.item.apiPrice;
-            else if(r.item._opts && r.item._opts.sizeL != null) asli = r.item.apiPrice + r.item._opts.sizeL;
+            else asli = officialLarge(r.item);
           }
           const sizeLabel = r.item.hasSize ? (r.size === "large" ? "Large" : "Reguler") : null;
           cartLines.push({
