@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fff4f8">
-<title>Bluckeys JasDor — Kopi Kenangan</title>
+<title>Jasa Order Bluckeys — Kopi Kenangan</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -598,7 +598,7 @@
     </a>
     <div class="brand">
       <span class="brand-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 2.7 5 6 5c2.1 0 3.4 1.1 4.2 2.4h3.6C14.6 6.1 15.9 5 18 5c3.3 0 5.1 3.3 3.6 6.7C19.5 16.4 12 21 12 21z" transform="translate(0 -1)"/></svg></span>
-      <div class="brand-txt"><b>Bluckeys JasDor</b><small>pricelist kopi kenangan</small></div>
+      <div class="brand-txt"><b>Jasa Order Bluckeys</b><small>pricelist kopi kenangan</small></div>
     </div>
     <button class="icon-btn" id="themeBtn" type="button" aria-label="Ganti tema">
       <svg class="ico-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -650,7 +650,7 @@
   <main id="menu"><div class="menu-gate" id="menuGate"></div><div id="menuRoot"></div></main>
 
   <footer>
-    <span class="foot-heart" aria-hidden="true"></span>Bluckeys JasDor · WA 089522708062<br>Harga sudah termasuk Diskon 50% Kopi Kenangan + Fee · Other menu by request
+    <span class="foot-heart" aria-hidden="true"></span>Jasa Order Bluckeys · WA 089522708062<br>Harga sudah termasuk Diskon 50% Kopi Kenangan + Fee · Other menu by request
   </footer>
 </div>
 
@@ -745,7 +745,7 @@
   <div class="modal">
     <div class="modal-logo">
       <span class="brand-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 2.7 5 6 5c2.1 0 3.4 1.1 4.2 2.4h3.6C14.6 6.1 15.9 5 18 5c3.3 0 5.1 3.3 3.6 6.7C19.5 16.4 12 21 12 21z" transform="translate(0 -1)"/></svg></span>
-      <b>Bluckeys JasDor</b>
+      <b>Jasa Order Bluckeys</b>
     </div>
     <h3>Selamat datang! Baca dulu ya</h3>
     <ul class="rules">
@@ -813,11 +813,10 @@
   // Cadangan kalau API opsi tidak terjangkau: menu yang bisa Hot. Kalau API jalan, opsi diambil dari API per menu.
   const HOT_OK = new Set(["americano","caramel macchiato","latte","cappuccino","caramel latte","hazelnut latte","vanilla latte","mocha latte","kopi kenangan mantan","oatside latte","oatside kopi kenangan mantan","chamomile tea","earl grey tea","jasmine green tea","english breakfast tea"]);
 
-  const SPR_COLS=11, SPR_ROWS=10;
+const IMGMAP={"Taro Cloud Matcha": "img/taro-cloud-matcha.webp", "Taro Cloud Latte": "img/taro-cloud-latte.webp", "Taro Milk": "img/taro-milk.webp", "Taro Cloud Milk Tea": "img/taro-cloud-milk-tea.webp", "Triple Cheese Bagel": "img/triple-cheese-bagel.webp", "Beef & Cheese Jalapeño Bagel": "img/beef-cheese-jalapeno-bagel.webp", "Double Choco Bagel": "img/double-choco-bagel.webp", "Bluebericano": "img/bluebericano.webp", "Strawbericano": "img/strawbericano.webp", "Creamy Cheesecake Latte": "img/creamy-cheesecake-latte.webp", "Strawberry Cheesecake Frappe": "img/strawberry-cheesecake-frappe.webp", "Blueberry Cheesecake Frappe": "img/blueberry-cheesecake-frappe.webp", "Strawberry Cheesycake": "img/strawberry-cheesycake.webp", "Cookies n' Cream Cheesecake": "img/cookies-n-cream-cheesecake.webp", "Cheese Cream Long Bread": "img/cheese-cream-long-bread.webp", "Vanilla Cream Long Bread": "img/vanilla-cream-long-bread.webp", "Choco Cream Long Bread": "img/choco-cream-long-bread.webp", "Kopi Kenangan Mantan": "img/kopi-kenangan-mantan.webp", "Americano": "img/americano.webp", "Spanish Latte": "img/spanish-latte.webp", "Creamy Aren Latte": "img/creamy-aren-latte.webp", "Butterscotch Aren Latte": "img/butterscotch-aren-latte.webp", "Butterscotch Sea Salt Latte": "img/butterscotch-sea-salt-latte.webp", "Avocado Coffee": "img/avocado-coffee.webp", "Caramel Macchiato": "img/caramel-macchiato.webp", "Caramel Latte": "img/caramel-latte.webp", "Cappucino": "img/cappucino.webp", "Duo Shot Iced Shaken": "img/duo-shot-iced-shaken.webp", "Kopi Susu Black Aren": "img/kopi-susu-black-aren.webp", "Latte": "img/latte.webp", "Matcha Espresso": "img/matcha-espresso.webp", "Mocha Latte": "img/mocha-latte.webp", "Pistachio Aren Latte": "img/pistachio-aren-latte.webp", "Cafe Malt Latte": "img/cafe-malt-latte.webp", "Hazelnut Latte": "img/hazelnut-latte.webp", "Vanilla Latte": "img/vanilla-latte.webp", "OG Aren Speculoos Latte": "img/og-aren-speculoos-latte.webp", "Duo Shot OG Aren": "img/duo-shot-og-aren.webp", "Creamy Caramel Latte": "img/creamy-caramel-latte.webp", "Korean Banana Latte": "img/korean-banana-latte.webp", "Banana Americano": "img/banana-americano.webp", "Blueberry Americano": "img/blueberry-americano.webp", "Blueberry Frappe": "img/blueberry-frappe.webp", "Chocoberry Frappe": "img/chocoberry-frappe.webp", "Coffeeberry Frappe": "img/coffeeberry-frappe.webp", "Choco Caramel Frappe": "img/choco-caramel-frappe.webp", "Matcha Kenangan Frappe": "img/matcha-kenangan-frappe.webp", "Vanilla Kenangan Frappe": "img/vanilla-kenangan-frappe.webp", "Butterscotch Kenangan Frappe": "img/butterscotch-kenangan-frappe.webp", "Kopi Kenangan Mantan Frappe": "img/kopi-kenangan-mantan-frappe.webp", "Dutch Choco Kenangan Frappe": "img/dutch-choco-kenangan-frappe.webp", "Lemon Black Tea": "img/lemon-black-tea.webp", "Raspberry Hibiscus": "img/raspberry-hibiscus.webp", "Fresh Lemonade": "img/fresh-lemonade.webp", "Avocado Milk": "img/avocado-milk.webp", "Avocado Caramel": "img/avocado-caramel.webp", "Caramel Dutch Choco": "img/caramel-dutch-choco.webp", "Dutch Chocolate": "img/dutch-chocolate.webp", "Hazelnut Dutch Choco": "img/hazelnut-dutch-choco.webp", "Matcha Latte": "img/matcha-latte.webp", "Milo Dinosaurus": "img/milo-dinosaurus.webp", "Oreo Shake": "img/oreo-shake.webp", "Susu Grass Jelly": "img/susu-grass-jelly.webp", "Kenangan Milk Tea": "img/kenangan-milk-tea.webp", "OG Aren Milky Speculoos": "img/og-aren-milky-speculoos.webp", "Hazelnut Choco Milk Tea": "img/hazelnut-choco-milk-tea.webp", "Mocha Caramel": "img/mocha-caramel.webp", "OG Thai Tea": "img/og-thai-tea.webp", "Thai Tea Loaded": "img/thai-tea-loaded.webp", "Butterscotch Sea Salt Crumble": "img/butterscotch-sea-salt-crumble.webp", "Milk Oreo Crumble": "img/milk-oreo-crumble.webp", "Babyccino": "img/babyccino.webp", "Oatside Kopi Kenangan Mantan": "img/oatside-kopi-kenangan-mantan.webp", "Oatside Latte": "img/oatside-latte.webp", "Oatside Matcha Latte": "img/oatside-matcha-latte.webp", "Bambang Choco Cheese": "img/bambang-choco-cheese.webp", "Adam Ayam Toast": "img/adam-ayam-toast.webp", "Wahyu Sapi Toast": "img/wahyu-sapi-toast.webp", "Vanila Choux Puff": "img/vanila-choux-puff.webp", "Strawberry Choux Puff": "img/strawberry-choux-puff.webp", "Chocolate Choux Puff": "img/chocolate-choux-puff.webp", "Salt Bread Original": "img/salt-bread-original.webp", "Salt Bread Beef n Cheese": "img/salt-bread-beef-n-cheese.webp", "Canele Original": "img/canele-original.webp", "Canele Aren": "img/canele-aren.webp", "Donut Almond": "img/donut-almond.webp", "Choco Muffin": "img/choco-muffin.webp", "Blueberry Muffin": "img/blueberry-muffin.webp", "Sandwich Smoked Beef": "img/sandwich-smoked-beef.webp", "Chocolate Croissant": "img/chocolate-croissant.webp", "Roti Coklat Klasik": "img/roti-coklat-klasik.webp", "Roti Susu Manis": "img/roti-susu-manis.webp", "Roti Keju Manis": "img/roti-keju-manis.webp", "Roti Srikaya": "img/roti-srikaya.webp", "Chocolate Donut": "img/chocolate-donut.webp", "Sugar Donut": "img/sugar-donut.webp", "Butter Croissant": "img/butter-croissant.webp", "Saltbread Choco Butter": "img/saltbread-choco-butter.webp", "Saltbread Sausage": "img/saltbread-sausage.webp", "Saltbread Abon": "img/saltbread-abon.webp", "Spaghetti Tuna Aglio Olio": "img/spaghetti-tuna-aglio-olio.webp", "Pasta Indoghetti": "img/pasta-indoghetti.webp", "Pasta Mentai": "img/pasta-mentai.webp", "Thai Chicken Spaghetti": "img/thai-chicken-spaghetti.webp", "Choco Chip Cookies": "img/choco-chip-cookies.webp", "Dark Side Cookies": "img/dark-side-cookies.webp", "Friend Chip Cookies": "img/friend-chip-cookies.webp", "Bananachoco Soft Bake": "img/bananachoco-soft-bake.webp", "Sweet Honey Soft Bake": "img/sweet-honey-soft-bake.webp", "Oatmeal Raisin Soft Bake": "img/oatmeal-raisin-soft-bake.webp"};
 function sprite(it,cls){
-  const [c,r]=it.img.split(",").map(Number);
-  const x=SPR_COLS>1?c/(SPR_COLS-1)*100:0, y=SPR_ROWS>1?r/(SPR_ROWS-1)*100:0;
-  return `<span class="spr ${cls}" role="img" aria-label="${it.name}" style="background:#fff url(foto.webp) no-repeat ${x}% ${y}% / ${SPR_COLS*100}% ${SPR_ROWS*100}%"></span>`;
+  const u=IMGMAP[it.name]; if(!u) return "";
+  return `<img class="spr ${cls}" src="${u}" alt="${it.name}" loading="lazy" decoding="async">`;
 }
 const CATEGORIES = [
  {
@@ -2284,8 +2283,8 @@ const CATEGORIES = [
     btn.addEventListener("click", () => {
       const q = searchInput.value.trim();
       const msg = q
-        ? `Halo Bluckeys JasDor, aku mau Order By Request:%0A%0AMenu yang dicari: ${encodeURIComponent(q)}`
-        : `Halo Bluckeys JasDor, aku mau Order By Request. Boleh dibantu?`;
+        ? `Halo Jasa Order Bluckeys, aku mau Order By Request:%0A%0AMenu yang dicari: ${encodeURIComponent(q)}`
+        : `Halo Jasa Order Bluckeys, aku mau Order By Request. Boleh dibantu?`;
       closeSearch();
       window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`, "_blank");
     });
