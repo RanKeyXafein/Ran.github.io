@@ -485,6 +485,7 @@
     .toggle-btn{font-size:11px;padding:5px 13px}
   }
 
+  .item.api-hidden{display:none !important}
   .item.sold-out{opacity:.55}
   .item.sold-out .pilih-btn{background:#d9d0bd;color:#7a6b53;border-color:#d9d0bd;cursor:not-allowed;pointer-events:none}
   .api-status{display:none;margin-top:6px;font-family:'Inter',sans-serif;font-size:11px;line-height:1.4;border-radius:6px;padding:6px 8px;background:#e3f8ec;color:#1b6b40}
@@ -1547,7 +1548,7 @@
 
   function openCustomizeModal(itemId){
     const item = ALL.find(x => x.id === itemId);
-    if(!item || item.soldOut) return;
+    if(!item || item.soldOut || item.hidden) return;
 
     czState = {
       item,
@@ -1898,7 +1899,7 @@
     const hits = [];
     CATEGORIES.forEach(cat => {
       cat.items.forEach(it => {
-        if(it.name.toLowerCase().includes(q)) hits.push({ it, catTitle: cat.title });
+        if(!it.hidden && it.name.toLowerCase().includes(q)) hits.push({ it, catTitle: cat.title });
       });
     });
 
@@ -2201,11 +2202,12 @@
     if(!query) return { raw, qty, size, item: null };
 
     // 1) exact match nama item
-    let item = ALL.find(it => qgNormalize(it.name) === query);
+    let item = ALL.find(it => !it.hidden && qgNormalize(it.name) === query);
 
     // 2) substring match (nama item mengandung query, atau sebaliknya)
     if(!item){
       const candidates = ALL.filter(it => {
+        if(it.hidden) return false;
         const n = qgNormalize(it.name);
         return n.includes(query) || query.includes(n);
       });
@@ -2220,6 +2222,7 @@
       const qWords = query.split(" ").filter(Boolean);
       let best = null, bestScore = 0;
       ALL.forEach(it => {
+        if(it.hidden) return;
         const nWords = qgNormalize(it.name).split(" ").filter(Boolean);
         const common = qWords.filter(w => nWords.includes(w)).length;
         const score = common / Math.max(qWords.length, 1);
@@ -2415,14 +2418,15 @@
 
   function resetOutletMenu(){
     ALL.forEach(it => {
-      if(!it.soldOut && !it.apiImg) return;
-      it.soldOut = false; it.apiImg = null;
+      if(!it.soldOut && !it.apiImg && !it.hidden) return;
+      it.soldOut = false; it.apiImg = null; it.hidden = false;
       const row = itemRow(it); if(!row) return;
-      row.classList.remove("sold-out");
+      row.classList.remove("sold-out", "api-hidden");
       const btn = row.querySelector(".pilih-btn"); if(btn) btn.textContent = "Pilih";
       const ai = row.querySelector(".api-thumb");
       if(ai){ ai.remove(); row.classList.add("no-photo"); }
     });
+    syncCategoryVisibility();
     menuReport = null; window.menuMatchReport = null;
     if(typeof renderAdminReport === "function") renderAdminReport();
     apiStatus.style.display = "none";
@@ -2431,7 +2435,16 @@
   // ---- PENCOCOKAN NAMA MENU lokal <-> API ----
   // Isi MENU_ALIAS kalau ada menu yang namanya beda jauh. Kiri: nama di web ini, kanan: nama persis di API.
   // Contoh: "Kopi Kenangan Mantan": "KKM Original",
-  const MENU_ALIAS = {};
+  const MENU_ALIAS = {
+    "Bambang Choco Cheese": "Bambang Choco Cheese Toast",
+    "Sweet Honey Soft Bake": "Sweet Honey Soft Baked Cookie",
+    "Sandwich Smoked Beef": "Sandwich Smoked Beef and Cheese"
+  };
+  // Menu yang tidak ada di API outlet (atau sedang habis) disembunyikan dari pembeli.
+  // Ubah HIDE_SOLD_OUT jadi false kalau menu yang sedang habis mau tetap tampil dengan label "Habis".
+  const HIDE_SOLD_OUT = true;
+  // Pengaman: kalau API cuma cocok dengan sedikit menu (data kosong atau salah), jangan sembunyikan apa pun.
+  const MIN_MATCH_TO_HIDE = 15;
   const NAME_SYN = {
     cappucino:"cappuccino", capucino:"cappuccino", capuccino:"cappuccino", cappuccinno:"cappuccino",
     donat:"donut", doughnut:"donut", vanila:"vanilla", vanilla:"vanilla", frape:"frappe", frappé:"frappe",
@@ -2493,13 +2506,16 @@
       else { cur.sold = cur.sold && !!e.p.sold_out; cur.image = cur.image || e.p.image || null; }
     });
 
+    const canHide = result.size >= MIN_MATCH_TO_HIDE;
     ALL.forEach(it => {
       const m = result.get(it);
       const info = m ? sameName.get(m.e.sorted) : null;
       it.soldOut = !!(info && info.sold);
+      it.hidden = canHide && (!m || (HIDE_SOLD_OUT && it.soldOut));
       it.apiImg = info ? info.image : null;
       const row = itemRow(it); if(!row) return;
-      row.classList.toggle("sold-out", it.soldOut);
+      row.classList.toggle("api-hidden", it.hidden);
+      row.classList.toggle("sold-out", it.soldOut && !it.hidden);
       const btn = row.querySelector(".pilih-btn"); if(btn) btn.textContent = it.soldOut ? "Habis" : "Pilih";
       const ada = row.querySelector(".api-thumb");
       if(!it.img && it.apiImg && !ada){
@@ -2512,13 +2528,14 @@
       }
     });
 
+    syncCategoryVisibility();
     const tanpaPasangan = ALL.filter(it => !result.has(it)).map(it => it.name);
     const mirip = ALL.filter(it => result.has(it) && result.get(it).how === "mirip").map(it => it.name + "  =>  " + result.get(it).e.p.name);
     const apiSisa = entries.filter(e => !e.by).map(e => e.p.name);
     menuReport = {
       outlet: menuOutletId, total: ALL.length, cocok: result.size,
       persis: ALL.filter(it => result.has(it) && result.get(it).how !== "mirip").length,
-      mirip, tidakCocokDiWeb: tanpaPasangan, adaDiApiTapiTidakDiWeb: apiSisa
+      disembunyikan: ALL.filter(it => it.hidden).length, mirip, tidakCocokDiWeb: tanpaPasangan, adaDiApiTapiTidakDiWeb: apiSisa
     };
     window.menuMatchReport = menuReport;
     console.info("[menu API] cocok " + result.size + " dari " + ALL.length + " menu (" + mirip.length + " lewat pencocokan mirip). Detail: window.menuMatchReport");
@@ -2543,7 +2560,7 @@
     if(!menuReport){ adminBox.style.display = "none"; return; }
     adminBox.style.display = "";
     const sum = document.createElement("summary");
-    sum.textContent = "ADMIN: cocok " + menuReport.cocok + "/" + menuReport.total + " (mirip " + menuReport.mirip.length + ")";
+    sum.textContent = "ADMIN: cocok " + menuReport.cocok + "/" + menuReport.total + " (mirip " + menuReport.mirip.length + ", disembunyikan " + menuReport.disembunyikan + ")";
     sum.style.cssText = "cursor:pointer;font-weight:600";
     adminBox.appendChild(sum);
     const sect = (judul, arr) => {
@@ -2555,14 +2572,27 @@
     sect("Ada di API, tidak ada di web", menuReport.adaDiApiTapiTidakDiWeb);
   }
 
+  function syncCategoryVisibility(){
+    CATEGORIES.forEach(cat => {
+      const n = cat.items.filter(it => !it.hidden).length;
+      const sec = document.getElementById("cat-" + cat.id);
+      if(sec){
+        sec.style.display = n ? "" : "none";
+        const c = sec.querySelector(".cat-head span"); if(c) c.textContent = n + " menu";
+      }
+      const link = navEl.querySelector('a[href="#cat-' + cat.id + '"]');
+      if(link) link.style.display = n ? "" : "none";
+    });
+  }
+
   function updateStockNote(){
     if(!menuOutletId){ apiStatus.style.display = "none"; return; }
-    const habis = ALL.filter(it => it.soldOut);
+    const habis = ALL.filter(it => it.soldOut || it.hidden);
     const dikeranjang = habis.filter(it => cartLines.some(l => l.itemId === it.id));
     apiStatus.classList.toggle("warn", dikeranjang.length > 0);
     apiStatus.textContent = dikeranjang.length
-      ? "Menu habis di outlet ini, hapus dari pesanan: " + dikeranjang.map(it => it.name).join(", ")
-      : "Stok dicek langsung dari outlet ini · " + (habis.length ? habis.length + " menu sedang habis" : "semua menu tersedia");
+      ? "Tidak tersedia di outlet ini, hapus dari pesanan: " + dikeranjang.map(it => it.name).join(", ")
+      : (ALL.some(it => it.hidden) ? "Daftar menu sudah disesuaikan dengan outlet ini" : "Stok dicek langsung dari outlet ini · " + (habis.length ? habis.length + " menu sedang habis" : "semua menu tersedia"));
     apiStatus.style.display = "block";
   }
 
