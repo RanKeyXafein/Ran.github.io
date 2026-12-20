@@ -6,11 +6,12 @@ const TTL = 10 * 60 * 1000; // simpan jawaban 10 menit
 const MAX_CACHE = 500;
 const simpanan = new Map();
 
-// Aturan 3 dan 4: hanya dua bentuk alamat yang diteruskan, dan cuma untuk Kopi Kenangan.
+// Aturan 3 dan 4: hanya tiga bentuk alamat yang diteruskan, dan cuma untuk Kopi Kenangan.
 // Tidak ada jalan buat minta semua outlet atau semua menu sekaligus.
 const BOLEH = [
   /^\/menu\/kopken\/outlets\?q=[A-Za-z0-9%._~+-]{2,90}$/, // cari outlet, q wajib
   /^\/menu\/kopken\/outlets\/[A-Za-z0-9_.:-]{1,64}$/,     // menu satu outlet
+  /^\/menu\/kopken\/outlets\/[A-Za-z0-9_.:-]{1,64}\/products\/[A-Za-z0-9_.:-]{1,64}$/, // opsi satu produk di satu outlet
 ];
 
 function asalSendiri(req) {
