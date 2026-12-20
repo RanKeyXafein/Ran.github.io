@@ -329,6 +329,8 @@
     width:26px;height:26px;border-radius:50%;border:none;background:var(--bad-bg);color:var(--bad);
     font-size:11px;cursor:pointer;display:grid;place-items:center;
   }
+  .l-edit{height:26px;padding:0 11px;border-radius:999px;border:none;background:var(--pri-soft);color:var(--pri-d);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+  .l-edit:hover{background:var(--pri);color:#fff}
   .receipt-option-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:2px dotted var(--line)}
   .receipt-option-label{font-size:14px;font-weight:800}
   .receipt-option-label small{color:var(--ink-dim);font-weight:700}
@@ -614,7 +616,7 @@
       <div><b>Kopi Kenangan</b></div>
       <span class="discount-pill-receipt">50%</span>
     </div>
-    <h1>Kopken favoritmu,<br>harga sudah <mark>diskon 50%</mark></h1>
+    <h1>Order Minuman Favoritemu Dengan <mark>Diskon hingga 50%</mark></h1>
     <div class="hero-meta">
       <a class="chip-link" href="https://wa.me/6289522708062" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.7-5.2A8.5 8.5 0 1 1 21 11.5z"/></svg>089522708062
@@ -1822,7 +1824,7 @@ const CATEGORIES = [
     st.addons = st.addons.filter(n => O.syrup.includes(n) || O.topping.includes(n));
   }
 
-  function openCustomizeModal(itemId){
+  function openCustomizeModal(itemId, editLine){
     const item = ALL.find(x => x.id === itemId);
     if(!item || item.soldOut || item.hidden) return;
 
@@ -1839,8 +1841,23 @@ const CATEGORIES = [
       addons:    [],
       note: "",
       qty: 1,
+      editId: null,
       loading: !!(item.isDrink && !item._opts && menuOutletId && item.apiPid && !apiDown),
     };
+    if(editLine){
+      const st = czState;
+      st.editId = editLine.lineId;
+      if(item.hasSize) st.size = editLine.size === "Large" ? "L" : "S";
+      if(item.isDrink){
+        if(editLine.suhu) st.suhu = editLine.suhu;
+        if(editLine.sweetness) st.sweetness = editLine.sweetness;
+        if(editLine.ice) st.ice = editLine.ice;
+        if(editLine.bean) st.bean = editLine.bean;
+        st.addons = (editLine.addons || []).slice();
+      }
+      st.note = editLine.note || "";
+      st.qty = editLine.qty;
+    }
     applyOptsToState();
     renderCustomizeModal();
     customizeOverlay.classList.add("open");
@@ -1888,7 +1905,7 @@ const CATEGORIES = [
   // Selisih ini otomatis menangkap outlet premium (+5.000) atau kenaikan harga resmi.
   function officialLarge(it){
     // Harga asli Large = harga asli Reguler dari API + selisih Large dari opsi Size API. Kalau belum ada dari API, tidak ditampilkan.
-    if(!(it.apiPrice > 0) || !it.hasSize || !it._opts || it._opts.sizeL == null) return null;
+    if(!(it.apiPrice > 0) || !it.hasSize || !it._opts || !(it._opts.sizeL > 0)) return null; // API kadang mengisi Large +0 (tidak ada harga Large): jangan dicoret
     return it.apiPrice + it._opts.sizeL;
   }
   // Harga asli satu porsi sesuai pilihan di modal. null kalau ada bagian yang belum diketahui dari API.
@@ -1917,7 +1934,7 @@ const CATEGORIES = [
     const { item, showSize, showIceSweet, size, sweetness, ice, note, qty, suhu, showBean, bean, addons } = czState;
     const unit = czUnitPrice();
     const asliL = officialLarge(item);
-    const asliLHtml = (asliL && asliL > item.priceLarge) ? `<s class="cz-asli">${rupiah(asliL)}</s> ` : "";
+    const asliLHtml = "";
     const keepScroll = customizeBox.scrollTop;
     const O = czOpts(item);
     const loading = !!czState.loading;
@@ -2014,7 +2031,7 @@ const CATEGORIES = [
       </div>
       <div class="cz-footer">
         <span class="cz-total">${rupiah(unit * qty)}</span>
-        <button class="cz-add-btn" id="czAddBtn" ${loading ? "disabled" : ""}>Tambah ke Keranjang</button>
+        <button class="cz-add-btn" id="czAddBtn" ${loading ? "disabled" : ""}>${czState.editId ? "Simpan Perubahan" : "Tambah ke Keranjang"}</button>
       </div>`;
 
     customizeBox.innerHTML = html;
@@ -2057,9 +2074,10 @@ const CATEGORIES = [
 
     document.getElementById("czAddBtn").addEventListener("click", () => {
       if(czState.loading) return;
-      lineSeq++;
-      cartLines.push({
-        lineId: "L" + lineSeq,
+      const editId = czState.editId;
+      if(!editId) lineSeq++;
+      const newLine = {
+        lineId: editId || ("L" + lineSeq),
         itemId: item.id,
         name: item.name,
         size: showSize ? (size === "L" ? "Large" : "Reguler") : null,
@@ -2071,7 +2089,9 @@ const CATEGORIES = [
         note: (czState.note || "").trim(),
         qty, unitPrice: czUnitPrice(),
         asli: czOfficialUnit(), asliOutlet: menuOutletId,
-      });
+      };
+      const at = editId ? cartLines.findIndex(l => l.lineId === editId) : -1;
+      if(at >= 0) cartLines[at] = newLine; else cartLines.push(newLine);
       closeCustomizeModal();
       updateItemBadges();
       render();
@@ -2123,10 +2143,10 @@ const CATEGORIES = [
       const sub = l.unitPrice * l.qty;
       subtotal += sub; count += l.qty;
       const label = czLineLabel(l);
-      const asliLine = (l.asli > 0 && l.asliOutlet === menuOutletId && l.asli * l.qty > sub) ? `<s class="l-asli">${rupiah(l.asli * l.qty)}</s>` : "";
+      const asliLine = "";
       return `<div class="line">
         <span class="l-name">${l.name} <small>${label ? "(" + label + ") " : ""}\u00d7${l.qty}</small></span>
-        <span class="l-amt">${asliLine}${rupiah(sub)} <button class="l-remove" data-remove-line="${l.lineId}" title="Hapus">✕</button></span>
+        <span class="l-amt">${asliLine}${rupiah(sub)} <button class="l-edit" data-edit-line="${l.lineId}" title="Ubah pilihan">Ubah</button><button class="l-remove" data-remove-line="${l.lineId}" title="Hapus">✕</button></span>
       </div>`;
     });
 
@@ -2158,6 +2178,12 @@ const CATEGORIES = [
   }
 
   linesEl.addEventListener("click", e => {
+    const eb = e.target.closest("[data-edit-line]");
+    if(eb){
+      const ln = cartLines.find(l => l.lineId === eb.dataset.editLine);
+      if(ln) openCustomizeModal(ln.itemId, ln);
+      return;
+    }
     const btn = e.target.closest("[data-remove-line]");
     if(!btn) return;
     cartLines = cartLines.filter(l => l.lineId !== btn.dataset.removeLine);
