@@ -2044,6 +2044,7 @@ const CATEGORIES = [
   }
 
 
+  function cleanOutletQ(v){ return (v || "").replace(/^\s*kopi\s+kenangan\s*[-–—:]?\s*/i, ""); }
   const storeAddrEl  = document.getElementById("storeAddr");
   const outletResults = document.getElementById("outletResults");
   const outletAddrRow = document.getElementById("outletAddrRow");
@@ -2108,6 +2109,9 @@ const CATEGORIES = [
     updatePremOutletNote();
   }
 
+  function selectPicked(){ if(pickedOutlet) setTimeout(() => { try{ storeAddrEl.select(); storeAddrEl.setSelectionRange(0, storeAddrEl.value.length); }catch(_){} }, 0); }
+  storeAddrEl.addEventListener("focus", selectPicked);
+  storeAddrEl.addEventListener("click", selectPicked);
   storeAddrEl.addEventListener("input", handleStoreAddrChange);
   storeAddrEl.addEventListener("cut", () => setTimeout(handleStoreAddrChange, 0));
   storeAddrEl.addEventListener("paste", () => setTimeout(handleStoreAddrChange, 0));
@@ -2136,7 +2140,7 @@ const CATEGORIES = [
       outletResults.classList.remove("open");
       return;
     }
-    const matches = searchOutlets(storeAddrEl.value);
+    const matches = searchOutlets(cleanOutletQ(storeAddrEl.value));
     renderOutletResults(matches);
   }
 
@@ -2400,12 +2404,12 @@ const CATEGORIES = [
   let apiOutletTimer = null;
   function apiOutletLookup(){
     clearTimeout(apiOutletTimer);
-    const q = storeAddrEl.value.trim();
+    const q = cleanOutletQ(storeAddrEl.value).trim();
     if(apiDown || pickedOutlet || q.length < 3) return;
     apiOutletTimer = setTimeout(async () => {
       const res = await menuApi("/menu/kopken/outlets?q=" + encodeURIComponent(q));
       if(!res || !Array.isArray(res.outlets)) return;
-      if(pickedOutlet || storeAddrEl.value.trim() !== q) return;
+      if(pickedOutlet || cleanOutletQ(storeAddrEl.value).trim() !== q) return;
       const fromApi = res.outlets.map(x => {
         const n = apiOutletName(x.name);
         const o = { n, a: x.address || "", id: x.id, open: typeof x.open === "boolean" ? x.open : null, _n: outletNorm(n) };
