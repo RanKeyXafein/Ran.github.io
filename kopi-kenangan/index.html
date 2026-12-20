@@ -582,6 +582,9 @@
   .outlet-loading .spin{width:20px;height:20px;border-width:3px}
   @keyframes spin{to{transform:rotate(360deg)}}
   @media(prefers-reduced-motion:reduce){.spin{animation:spin 1.6s linear infinite !important}}
+
+  #comboNote,#minNote{z-index:120}
+  .combo-msg{text-align:center;font-size:15px;font-weight:700;line-height:1.45;background:var(--pri-soft);border-radius:24px;padding:16px 18px}
 </style>
 </head>
 <body>
@@ -747,8 +750,25 @@
     <h3>Selamat datang! Baca dulu ya</h3>
     <ul class="rules">
       <li>Harga sudah termasuk diskon 50% Kopi Kenangan + fee.</li>
+      <li>Minimal Pembelian 2 item.</li>
     </ul>
     <button class="btn-primary" id="welcomeOk" type="button">Oke, pilih outlet dulu</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="minNote" role="alertdialog" aria-modal="true" aria-label="Minimal pembelian">
+  <div class="modal">
+    <h3>Minimal pembelian 2 item</h3>
+    <p class="combo-msg">Pesanan 1 item belum bisa diproses. Tambahkan 1 item lagi, kemudian lanjut pesan.</p>
+    <button class="btn-primary" type="button" data-close>Oke, aku tambah dulu</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="comboNote" role="alertdialog" aria-modal="true" aria-label="Pemberitahuan kombinasi">
+  <div class="modal">
+    <h3>Kombinasi belum berlaku</h3>
+    <p class="combo-msg">Kombinasi tersebut hanya berlaku bila minumannya Large. Ganti size minuman menjadi Large atau tambahkan item makanan / minuman lainnya, kemudian lanjut pesan.</p>
+    <button class="btn-primary" type="button" data-close>Oke, aku ubah dulu</button>
   </div>
 </div>
 
@@ -777,7 +797,6 @@
   const WA_NUMBER = "6289522708062";
   const KANTONG_PRICE  = 3000;
   const PREM_OUTLET_FEE = 3000;
-  const SINGLE_ITEM_FEE = 2000; // otomatis +Rp2.000 kalau total pesanan hanya 1 item
 
   const DRINK_CATS = new Set(["coffee","blueberry","kenangan-frappe","tea-blend","chocolate-sweets","thai-tea","little-kenangan","oatside-series","purple-cloud","cheesecake-berrylicious"]);
 
@@ -2106,7 +2125,6 @@ const CATEGORIES = [
     });
 
     const isPremOutlet = outletIsPrem();
-    const singleFee = (count === 1) ? SINGLE_ITEM_FEE : 0;
 
     if(lines.length === 0){
       linesEl.innerHTML = '<p class="empty">Belum ada yang dipilih.<br>Yuk mulai pilih pesanan</p>';
@@ -2124,15 +2142,9 @@ const CATEGORIES = [
           <span class="l-amt">${rupiah(PREM_OUTLET_FEE)}</span>
         </div>`;
       }
-      if(singleFee){
-        linesEl.innerHTML += `<div class="line">
-          <span class="l-name">Biaya tambahan karena order 1 item saja <small>(Lebih dari 1 item, tidak berlaku)</small></span>
-          <span class="l-amt">${rupiah(singleFee)}</span>
-        </div>`;
-      }
     }
 
-    const total = subtotal + (kantong && lines.length > 0 ? KANTONG_PRICE : 0) + (isPremOutlet && lines.length > 0 ? PREM_OUTLET_FEE : 0) + singleFee;
+    const total = subtotal + (kantong && lines.length > 0 ? KANTONG_PRICE : 0) + (isPremOutlet && lines.length > 0 ? PREM_OUTLET_FEE : 0);
     totalEl.textContent = rupiah(total);
     countEl.textContent = count + " item \u00b7 Sudah Include Diskon 50% + Fee";
     orderBtn.disabled = count === 0;
@@ -2148,8 +2160,27 @@ const CATEGORIES = [
   });
 
   // ---- KIRIM WA ----
+  // Kombinasi 1 makanan + 1 minuman hanya berlaku kalau minumannya Large.
+  const LARGE_ONLY = new Set(["Thai Tea Loaded", "Thai Tea Aren", "Thai Tea Coffee", "Fresh Lemonade"]);
+  function comboNeedsLarge(){
+    if(cartLines.reduce((n, l) => n + l.qty, 0) !== 2 || cartLines.length !== 2) return false;
+    const rows = cartLines.map(l => ({ l, it: ALL.find(x => x.id === l.itemId) }));
+    if(rows.some(r => !r.it)) return false;
+    const drinks = rows.filter(r => r.it.isDrink), foods = rows.filter(r => !r.it.isDrink);
+    if(drinks.length !== 1 || foods.length !== 1) return false;
+    const d = drinks[0];
+    return !(d.l.size === "Large" || LARGE_ONLY.has(d.it.name));
+  }
   orderBtn.addEventListener("click", () => {
     if(cartLines.length === 0) return;
+    if(cartLines.reduce((n, l) => n + l.qty, 0) < 2){
+      document.getElementById("minNote").classList.add("open");
+      return;
+    }
+    if(comboNeedsLarge()){
+      document.getElementById("comboNote").classList.add("open");
+      return;
+    }
     const cust      = document.getElementById("cust").value.trim() || "-";
     const method    = document.getElementById("method").value;
     const storeAddrInput = document.getElementById("storeAddr").value.trim();
@@ -2185,12 +2216,6 @@ const CATEGORIES = [
       premLine = br + `Biaya outlet mall/gedung  x1  ${rupiah(PREM_OUTLET_FEE)}`;
     }
 
-    let singleLine = "";
-    const totalQty = cartLines.reduce((n, l) => n + l.qty, 0);
-    if(totalQty === 1){
-      total += SINGLE_ITEM_FEE;
-      singleLine = br + `Biaya tambahan karena order 1 item saja (Lebih dari 1 item, tidak berlaku)  x1  ${rupiah(SINGLE_ITEM_FEE)}`;
-    }
 
     let inner = "";
     inner += `✦ JASA ORDER BLUCKEYS ✦` + br;
@@ -2210,7 +2235,6 @@ const CATEGORIES = [
     inner += itemLines;
     inner += tasLine;
     inner += premLine;
-    inner += singleLine;
     inner += br + br;
     inner += garis + br;
     inner += `Total  :  ${rupiah(total)}` + br;
