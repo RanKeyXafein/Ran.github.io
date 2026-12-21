@@ -131,6 +131,39 @@ module.exports = async function handler(req, res) {
     });
   }
 
+  // Mode tas: ?tas=1&cari=NAMA OUTLET (atau &outlet=ID). Cari tas takeaway / biaya tambahan di menu satu outlet.
+  if (q.get('tas')) {
+    let id = q.get('outlet') || '';
+    let entri = null;
+    if (!id) {
+      const kata = q.get('cari') || '';
+      if (!/^[A-Za-z0-9 %._~+-]{2,60}$/.test(kata)) return kirim(400, { error: 'isi ?cari=nama atau ?outlet=ID' });
+      const cari = await panggil('/menu/kopken/outlets?q=' + encodeURIComponent(kata), KEY);
+      id = String(cariId(cari.json) || '');
+      (function jalan(n) {
+        if (entri || !n || typeof n !== 'object') return;
+        if (Array.isArray(n)) { n.forEach(jalan); return; }
+        if (String(n.id) === id) { entri = n; return; }
+        Object.values(n).forEach(jalan);
+      })(cari.json);
+    }
+    if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(id)) return kirim(400, { error: 'outlet tidak ketemu' });
+    const menu = await panggil('/menu/kopken/outlets/' + id, KEY);
+    const j = menu.json || {};
+    const meta = {};
+    for (const [k, v] of Object.entries(j)) if (k !== 'groups') meta[k] = v;
+    const kata = /tas|bag|kantong|takeaway|take away|take-away|paper|carrier|packaging|kemasan|plastik|biaya|fee|charge/i;
+    const semua = [];
+    for (const g of j.groups || []) for (const p of g.products || []) semua.push({ grup: g.name, id: p.id, name: p.name, price: p.price, sold_out: p.sold_out });
+    return kirim(200, {
+      outlet_id: id,
+      entri_outlet_mentah: entri,
+      meta_menu: meta,
+      daftar_grup: (j.groups || []).map((g) => g.name + ' (' + (g.products || []).length + ')'),
+      produk_mirip_tas_atau_biaya: semua.filter((p) => kata.test(p.name) || kata.test(p.grup)),
+    });
+  }
+
   // Mode bebas: ?path=/menu/kopken/... (atau merek lain, mis. ?path=/menu/fore/outlets?q=senayan, atau ?path=/menu untuk daftar merek)
   const bebas = q.get('path');
   if (bebas) {
