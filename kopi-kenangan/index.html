@@ -612,6 +612,22 @@
   .qg-hint b{color:var(--pri-d)}
   .chip-promo{background:var(--btn);border-color:transparent;color:#fff}
   .chip-promo:hover{filter:brightness(1.06);background:var(--btn);color:#fff}
+
+  #orderConfirm{z-index:125}
+  .oc-modal{max-height:92vh;overflow-y:auto}
+  .oc-warn{margin-top:8px;padding:12px 14px;border-radius:18px;background:var(--warn-bg);color:var(--warn);font-size:13.5px;font-weight:700;line-height:1.45}
+  .oc-list{margin-top:12px;border-top:2px dotted var(--line)}
+  .oc-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:2px dotted var(--line);font-size:14px}
+  .oc-n{font-weight:800;min-width:0}
+  .oc-n small{display:block;font-size:12px;font-weight:700;color:var(--ink-dim);margin-top:2px}
+  .oc-p{font-weight:800;color:var(--pri-d);white-space:nowrap}
+  .oc-total{display:flex;justify-content:space-between;align-items:center;padding:12px 0 4px;font-weight:800}
+  .oc-total b{font-family:var(--font-h);font-size:24px;color:var(--pri-d);font-weight:600}
+  .oc-info{font-size:12.5px;font-weight:700;color:var(--ink-dim);line-height:1.5}
+  .oc-check{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:18px;background:var(--pri-soft);font-weight:800;font-size:14px;cursor:pointer}
+  .oc-check input{width:20px;height:20px;margin-top:1px;accent-color:var(--pri);flex-shrink:0}
+  #ocOk:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .oc-back{display:block;width:100%;margin-top:8px}
 </style>
 </head>
 <body>
@@ -706,7 +722,7 @@
     </div>
 
     <div class="receipt-option-row" id="tasRow">
-      <span class="receipt-option-label">Tas belanja <small>(+Rp3.000)</small><br><small id="tasNote" style="font-size:11px"></small></span>
+      <span class="receipt-option-label">Tas takeaway<br><small style="font-size:11px;line-height:1.35;display:block;margin-top:2px">Harga dan ketersediaan tas takeaway perlu konfirmasi admin, beritahu admin jika ingin memakai tas takeaway.</small><small id="tasNote" style="font-size:11px"></small></span>
       <div class="toggle-wrap" id="tasToggleWrap">
         <button class="toggle-btn active" id="kantongTidak" type="button">Tidak</button>
         <button class="toggle-btn" id="kantongYa" type="button">Ya</button>
@@ -765,7 +781,6 @@
         <label>Alamat outlet <small>(isi jika tidak otomatis terisi)</small></label>
         <input id="outletAddrInput" type="text" placeholder="Isi alamat lengkap outlet...">
       </div>
-      <p id="premOutletNote">⚠️ Outlet ini mall/gedung (harga lebih tinggi dari outlet reguler), otomatis ada tambahan <strong>+Rp3.000</strong> di total.</p>
     </div>
     <button class="btn-ghost" id="outletDone" type="button">Selesai</button>
   </div>
@@ -788,6 +803,19 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="orderConfirm" role="dialog" aria-modal="true" aria-label="Konfirmasi pesanan">
+  <div class="modal oc-modal">
+    <h3>Cek pesananmu dulu ya</h3>
+    <p class="oc-warn">Setelah transfer QRIS atau kirim pesan ke WhatsApp, <b>pesanan tidak bisa diganti</b>. Pastikan semuanya sudah benar.</p>
+    <div class="oc-list" id="ocList"></div>
+    <div class="oc-total"><span>Total</span><b id="ocTotal">Rp0</b></div>
+    <p class="oc-info" id="ocInfo"></p>
+    <label class="oc-check"><input type="checkbox" id="ocCheck"><span>Pesananku sudah benar dan tidak akan diganti</span></label>
+    <button class="btn-primary" type="button" id="ocOk" disabled>Ya, pesanan sudah benar</button>
+    <button class="btn-ghost oc-back" type="button" id="ocBack">Kembali, ubah pesanan</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="qrisModal" role="dialog" aria-modal="true" aria-label="Bayar dengan QRIS">
   <div class="modal qris-modal">
     <h3>Bayar dengan QRIS</h3>
@@ -795,7 +823,7 @@
     <div class="qris-img" id="qrisImg"></div>
     <div class="qris-amt" id="qrisAmt">Rp0</div>
     <p class="combo-msg">Nominal sudah terisi otomatis. Scan pakai DANA, GoPay, OVO, ShopeePay, atau m-banking apa pun. Kalau nominal di aplikasi tidak sama, ketik manual <b id="qrisAmt2">Rp0</b>.</p>
-    <p class="combo-msg">Setelah bayar, screenshot bukti pembayaran lalu kirim lewat WhatsApp bersama pesananmu.</p>
+    <p class="combo-msg">Setelah bayar, screenshot bukti pembayaran lalu kirim lewat WhatsApp bersama pesananmu. Pesanan tidak bisa diganti setelah transfer.</p>
     <button class="btn-primary" type="button" id="qrisWa">Lanjut kirim pesanan ke WhatsApp</button>
     <button class="btn-ghost qris-close" type="button" data-qris-close>Tutup</button>
   </div>
@@ -840,8 +868,6 @@
 
 <script>
   const WA_NUMBER = "6289522708062";
-  const KANTONG_PRICE  = 3000;
-  const PREM_OUTLET_FEE = 3000;
 
   const DRINK_CATS = new Set(["coffee","blueberry","kenangan-frappe","tea-blend","chocolate-sweets","thai-tea","little-kenangan","oatside-series","purple-cloud","cheesecake-berrylicious"]);
 
@@ -850,7 +876,7 @@
 
   // Opsi tambahan (mengikuti aplikasi), harga tambahan memakai harga sendiri
   const BEAN_OPTIONS = ["Kenangan Blend","Juwara Beans"];
-  const BEAN_JUWARA_PRICE = 4500;   // Juwara Beans: +Rp4.500
+  const BEAN_JUWARA_PRICE = 4000;   // Juwara Beans: +Rp4.000
   const ADDON_PRICE = 6500;         // tiap syrup / topping: +Rp6.500
   const BEAN_CATS = new Set(["coffee"]); // pilihan biji kopi hanya untuk kategori ini
   const SYRUP_OPTIONS = ["Vanilla Syrup","Hazelnut Syrup","Caramel Syrup","Salted Caramel Sauce","Choco Sauce","Butterscotch Sauce"];
@@ -1920,13 +1946,30 @@ const CATEGORIES = [
     czState = null;
   }
 
-  // Outlet premium: harga asli di outlet premium lebih mahal Rp5.000 dari reguler. Dibaca dari harga API, cadangannya flag manual.
+  // Outlet premium (mall/gedung): harga asli di sana lebih mahal, jadi semua harga item otomatis +Rp2.500 (tanpa disebut).
+  // Tipe outlet dibaca dari harga asli Kopi Kenangan Mantan di API (19.000 = reguler, 24.000 = premium), cadangannya flag manual.
+  const PREM_ITEM_ADD = 2500;
   function outletIsPrem(){
-    if(!pickedOutlet || storeAddrEl.value.trim() !== "Kopi Kenangan – " + pickedOutlet.n) return false;
+    if(!pickedOutlet || storeAddrEl.value.trim() !== "Kopi Kenangan \u2013 " + pickedOutlet.n) return false;
     const t = menuReport && menuReport.tier && menuOutletId && pickedOutlet.id === menuOutletId ? menuReport.tier.tebakan : null;
     if(t === "premium") return true;
     if(t === "reguler") return false;
     return !!pickedOutlet.p;
+  }
+  function curPremAdd(){ return outletIsPrem() ? PREM_ITEM_ADD : 0; }
+  let premApplied = 0;
+  // Terapkan / cabut tambahan harga di semua menu dan baris keranjang saat tipe outlet berubah.
+  function syncPremPrices(){
+    ALL.forEach(it => { if(it._p0 == null){ it._p0 = it.price; it._pl0 = it.priceLarge; } });
+    const add = curPremAdd();
+    if(add === premApplied) return;
+    ALL.forEach(it => {
+      it.price = it._p0 + add;
+      if(it.hasSize && it._pl0 != null) it.priceLarge = it._pl0 + add;
+      refreshItemPrice(it);
+    });
+    cartLines.forEach(l => { l.unitPrice += add - (l.premAdd || 0); l.premAdd = add; });
+    premApplied = add;
   }
 
   // ---- HARGA ASLI (dari API outlet) vs harga kamu ----
@@ -2131,7 +2174,7 @@ const CATEGORIES = [
         addons: showIceSweet ? addons.slice() : [],
         note: (czState.note || "").trim(),
         qty, unitPrice: czUnitPrice(),
-        asli: czOfficialUnit(), asliOutlet: menuOutletId,
+        asli: czOfficialUnit(), asliOutlet: menuOutletId, premAdd: curPremAdd(),
       };
       const at = editId ? cartLines.findIndex(l => l.lineId === editId) : -1;
       if(at >= 0) cartLines[at] = newLine; else cartLines.push(newLine);
@@ -2193,31 +2236,22 @@ const CATEGORIES = [
       </div>`;
     });
 
-    const isPremOutlet = outletIsPrem();
-
     if(lines.length === 0){
       linesEl.innerHTML = '<p class="empty">Belum ada yang dipilih.<br>Yuk mulai pilih pesanan</p>';
     } else {
       linesEl.innerHTML = lines.join("");
       if(kantong){
         linesEl.innerHTML += `<div class="line">
-          <span class="l-name">Tas belanja</span>
-          <span class="l-amt">${rupiah(KANTONG_PRICE)}</span>
-        </div>`;
-      }
-      if(isPremOutlet){
-        linesEl.innerHTML += `<div class="line">
-          <span class="l-name">Biaya outlet mall/gedung</span>
-          <span class="l-amt">${rupiah(PREM_OUTLET_FEE)}</span>
+          <span class="l-name">Tas takeaway</span>
+          <span class="l-amt" style="font-size:12px">konfirmasi admin</span>
         </div>`;
       }
     }
 
-    const total = subtotal + (kantong && lines.length > 0 ? KANTONG_PRICE : 0) + (isPremOutlet && lines.length > 0 ? PREM_OUTLET_FEE : 0);
+    const total = subtotal;
     totalEl.textContent = rupiah(total);
     countEl.textContent = count + " item \u00b7 Sudah Include Diskon 50% + Fee";
     orderBtn.disabled = count === 0;
-    if(premOutletNote) premOutletNote.style.display = isPremOutlet ? "block" : "none";
   }
 
   linesEl.addEventListener("click", e => {
@@ -2246,14 +2280,47 @@ const CATEGORIES = [
     const d = drinks[0];
     return !(d.l.size === "Large" || LARGE_ONLY.has(d.it.name));
   }
-  orderBtn.addEventListener("click", () => {
-    if(cartLines.length === 0) return;
+  // Pemeriksaan sebelum bayar / chat: minimal 2 item dan aturan kombinasi. true = lolos.
+  function orderPrecheck(){
+    if(cartLines.length === 0) return false;
     if(cartLines.reduce((n, l) => n + l.qty, 0) < 2){
       document.getElementById("minNote").classList.add("open");
-      return;
+      return false;
     }
     if(comboNeedsLarge()){
       document.getElementById("comboNote").classList.add("open");
+      return false;
+    }
+    return true;
+  }
+  // Tanda tangan pesanan: kalau isi pesanan berubah setelah dikonfirmasi, konfirmasi diminta lagi.
+  function orderSig(){
+    return JSON.stringify([cartLines.map(l => [l.lineId, l.name, l.size, l.suhu, l.sweetness, l.ice, l.bean, l.addons, l.note, l.qty, l.unitPrice]), kantong, totalEl.textContent, document.getElementById("storeAddr").value]);
+  }
+  function openOrderConfirm(onOk, okLabel){
+    const ov = document.getElementById("orderConfirm");
+    const rows = cartLines.map(l => {
+      const label = czLineLabel(l);
+      return `<div class="oc-row"><div class="oc-n">${l.name}<small>${label ? label + " · " : ""}x${l.qty}</small></div><div class="oc-p">${rupiah(l.unitPrice * l.qty)}</div></div>`;
+    });
+    if(kantong) rows.push(`<div class="oc-row"><div class="oc-n">Tas takeaway<small>Harga dan ketersediaan dikonfirmasi admin</small></div><div class="oc-p"></div></div>`);
+    const outlet = document.getElementById("storeAddr").value.trim();
+    const cust = document.getElementById("cust").value.trim();
+    document.getElementById("ocList").innerHTML = rows.join("");
+    document.getElementById("ocTotal").textContent = totalEl.textContent;
+    document.getElementById("ocInfo").innerHTML = `Nama: <b>${cust || "belum diisi"}</b> · ${document.getElementById("method").value}<br>Outlet: <b>${outlet || "belum dipilih"}</b>`;
+    const chk = document.getElementById("ocCheck"), ok = document.getElementById("ocOk");
+    chk.checked = false; ok.disabled = true; ok.textContent = okLabel || "Ya, pesanan sudah benar";
+    chk.onchange = () => { ok.disabled = !chk.checked; };
+    ok.onclick = () => { window.__confirmedSig = orderSig(); ov.classList.remove("open"); onOk(); };
+    document.getElementById("ocBack").onclick = () => ov.classList.remove("open");
+    ov.classList.add("open");
+  }
+
+  orderBtn.addEventListener("click", () => {
+    if(!orderPrecheck()) return;
+    if(window.__confirmedSig !== orderSig()){
+      openOrderConfirm(() => orderBtn.click(), "Ya, lanjut ke WhatsApp");
       return;
     }
     const cust      = document.getElementById("cust").value.trim() || "-";
@@ -2282,13 +2349,7 @@ const CATEGORIES = [
     let total = subtotal;
     let tasLine = "";
     if(kantong){
-      total += KANTONG_PRICE;
-      tasLine = br + `Tas belanja  x1  ${rupiah(KANTONG_PRICE)}`;
-    }
-    let premLine = "";
-    if(outletIsPrem()){
-      total += PREM_OUTLET_FEE;
-      premLine = br + `Biaya outlet mall/gedung  x1  ${rupiah(PREM_OUTLET_FEE)}`;
+      tasLine = br + `Tas takeaway  x1  (harga & ketersediaan dikonfirmasi admin)`;
     }
 
 
@@ -2309,7 +2370,6 @@ const CATEGORIES = [
     inner += br;
     inner += itemLines;
     inner += tasLine;
-    inner += premLine;
     inner += br + br;
     inner += garis + br;
     inner += `Total  :  ${rupiah(total)}` + br;
@@ -2515,14 +2575,12 @@ const CATEGORIES = [
   const outletResults = document.getElementById("outletResults");
   const outletAddrRow = document.getElementById("outletAddrRow");
   const outletAddrInput = document.getElementById("outletAddrInput");
-  const premOutletNote = document.getElementById("premOutletNote");
   let outletActiveIndex = -1;
   let outletMatches = [];
   let pickedOutlet = null;
 
   function updatePremOutletNote(){
-    const isPrem = outletIsPrem();
-    premOutletNote.style.display = isPrem ? "block" : "none";
+    syncPremPrices();
     render();
   }
 
@@ -2950,7 +3008,7 @@ const CATEGORIES = [
         </div>
       </div>
       <div class="cz-footer">
-        <span style="font-family:'Inter',sans-serif;font-size:12px;color:var(--ink-dim)">Belum termasuk tas belanja / biaya outlet</span>
+        <span style="font-family:'Inter',sans-serif;font-size:12px;color:var(--ink-dim)">Belum termasuk tas takeaway</span>
         <button class="cz-add-btn" id="qgAddBtn" ${matched.length ? "" : "disabled"}>Tambahkan ke Keranjang</button>
       </div>`;
 
@@ -2995,7 +3053,7 @@ const CATEGORIES = [
             note: r.note || "",
             qty: r.qty,
             unitPrice: r.price,
-            asli: null, asliOutlet: menuOutletId,
+            asli: null, asliOutlet: menuOutletId, premAdd: curPremAdd(),
           });
         });
         updateItemBadges();
@@ -3234,7 +3292,7 @@ const CATEGORIES = [
     // Patokan 19.000 dihitung dari harga jual di web: (harga jual - 5.000) x 2, jadi ikut berubah kalau harga di web diubah.
     const acu = ALL.find(it => it.name === "Kopi Kenangan Mantan");
     const acuAsli = acu && acu.apiPrice > 0 ? acu.apiPrice : null;
-    const acuReg = acu ? (acu.price - 5000) * 2 : null;
+    const acuReg = acu ? ((acu._p0 != null ? acu._p0 : acu.price) - 5000) * 2 : null;
     const selisih = acuAsli != null ? acuAsli - acuReg : null;
     menuReport.tier = {
       acuan: acuAsli, reguler: acuReg, selisih,
@@ -5802,6 +5860,8 @@ function qrisDynamic(amount){
   const close = () => modal.classList.remove("open");
   btn.addEventListener("click", () => {
     const n = nominal(); if(n <= 0) return;
+    if(!orderPrecheck()) return;
+    if(window.__confirmedSig !== orderSig()){ openOrderConfirm(() => btn.click(), "Ya, lanjut ke QRIS"); return; }
     const q = qrcode(0, "M"); q.addData(qrisDynamic(n)); q.make();
     document.getElementById("qrisImg").innerHTML = q.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
     document.getElementById("qrisAmt").textContent = rupiah(n);
