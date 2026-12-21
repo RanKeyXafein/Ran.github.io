@@ -845,6 +845,14 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="foodNote" role="alertdialog" aria-modal="true" aria-label="Pemberitahuan pesanan makanan">
+  <div class="modal">
+    <h3>Pesanan makanan belum berlaku</h3>
+    <p class="combo-msg">Pesanan yang hanya berisi makanan minimal 3 item. Tambahkan 1 item lagi (makanan atau minuman), kemudian lanjut pesan.</p>
+    <button class="btn-primary" type="button" data-close>Oke, aku tambah dulu</button>
+  </div>
+</div>
+
 <div class="search-overlay" id="searchOverlay">
   <div class="search-box">
     <div class="search-box-top">
@@ -2317,6 +2325,13 @@ const CATEGORIES = [
     const d = drinks[0];
     return !(d.l.size === "Large" || LARGE_ONLY.has(d.it.name));
   }
+  // Pesanan hanya makanan: 2 item belum bisa, harus minimal 3.
+  function foodOnlyTooFew(){
+    const total = cartLines.reduce((n, l) => n + l.qty, 0);
+    if(total !== 2) return false;
+    const rows = cartLines.map(l => ALL.find(x => x.id === l.itemId));
+    return rows.length > 0 && rows.every(it => it && !it.isDrink);
+  }
   // Pemeriksaan sebelum bayar / chat: minimal 2 item dan aturan kombinasi. true = lolos.
   function orderPrecheck(){
     if(cartLines.length === 0) return false;
@@ -2326,6 +2341,10 @@ const CATEGORIES = [
     }
     if(comboNeedsLarge()){
       document.getElementById("comboNote").classList.add("open");
+      return false;
+    }
+    if(foodOnlyTooFew()){
+      document.getElementById("foodNote").classList.add("open");
       return false;
     }
     return true;
