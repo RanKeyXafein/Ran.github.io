@@ -1824,7 +1824,7 @@ const CATEGORIES = [
       suhu: HOT_OK.has(item.name.toLowerCase()) ? ["Ice","Hot"] : ["Ice"],
       bean: BEAN_CATS.has(item.catId),
       sugar: SWEETNESS_OPTIONS, ice: ICE_OPTIONS,
-      syrup: SYRUP_OPTIONS, topping: TOPPING_OPTIONS, api: false
+      syrup: SYRUP_OPTIONS, topping: TOPPING_OPTIONS, whip: null, milk: null, api: false
     };
   }
   function czOpts(item){ return item._opts || staticOpts(item); }
@@ -1846,7 +1846,15 @@ const CATEGORIES = [
       const k = String(c.label || "").trim(); const x = num(c.extra_price);
       if(k && x != null) addonExtra[k] = x;
     }));
+    const mg = grp(/milk|susu/i);
+    const mch = choicesOf(mg).map(c => ({ v: String(c.value), l: String(c.label || "").trim(), x: num(c.extra_price) || 0 })).filter(c => c.l);
+    const mdef = mch.find(c => c.v === String(mg && mg.default)) || mch[0];
+    const wg = grp(/whip/i);
+    const wch = choicesOf(wg).map(c => ({ v: String(c.value), l: String(c.label || "").trim() })).filter(c => c.l);
+    const wdef = wch.find(c => c.v === String(wg && wg.default)) || wch[0];
     return {
+      milk: mch.length ? { list: mch.map(c => c.l), def: mdef.l, extra: Object.fromEntries(mch.map(c => [c.l, c.x])) } : null,
+      whip: wch.length ? { list: wch.map(c => c.l), def: wdef.l } : null,
       sizeL: sizeLc ? num(sizeLc.extra_price) : null,
       beanExtra: juwaraC ? num(juwaraC.extra_price) : null,
       addonExtra,
@@ -1890,6 +1898,8 @@ const CATEGORIES = [
     if(!O.sugar.includes(st.sweetness)) st.sweetness = O.sugar[0] || null;
     if(!O.ice.includes(st.ice)) st.ice = O.ice[0] || null;
     if(!st.showBean) st.bean = BEAN_OPTIONS[0];
+    if(O.whip){ if(!O.whip.list.includes(st.whip)) st.whip = O.whip.def; } else st.whip = null;
+    if(O.milk){ if(!O.milk.list.includes(st.milk)) st.milk = O.milk.def; } else st.milk = null;
     st.addons = st.addons.filter(n => O.syrup.includes(n) || O.topping.includes(n));
   }
 
@@ -1907,6 +1917,8 @@ const CATEGORIES = [
       suhu:      item.isDrink ? "Ice" : null,
       showBean:  item.isDrink && BEAN_CATS.has(item.catId),
       bean:      BEAN_OPTIONS[0],
+      whip:      null,
+      milk:      null,
       addons:    [],
       note: "",
       qty: 1,
@@ -1922,6 +1934,8 @@ const CATEGORIES = [
         if(editLine.sweetness) st.sweetness = editLine.sweetness;
         if(editLine.ice) st.ice = editLine.ice;
         if(editLine.bean) st.bean = editLine.bean;
+        if(editLine.whip) st.whip = editLine.whip;
+        if(editLine.milk) st.milk = editLine.milk;
         st.addons = (editLine.addons || []).slice();
       }
       st.note = editLine.note || "";
@@ -2002,6 +2016,7 @@ const CATEGORIES = [
     let v = item.apiPrice;
     if(item.hasSize && size === "L"){ const aL = officialLarge(item); if(aL == null) return null; v = aL; }
     if(showBean && bean === BEAN_OPTIONS[1]){ if(!O || O.beanExtra == null) return null; v += O.beanExtra; }
+    v += milkAdd(O, czState.milk);
     for(const n of (addons || [])){
       const x = O && O.addonExtra ? O.addonExtra[n] : null;
       if(x == null) return null;
@@ -2009,11 +2024,15 @@ const CATEGORIES = [
     }
     return v;
   }
+  function milkAdd(O, label){
+    if(!O || !O.milk || !label) return 0;
+    return Math.max(0, (O.milk.extra[label] || 0) - (O.milk.extra[O.milk.def] || 0));
+  }
   function czUnitPrice(){
     const { item, size, showBean, bean, addons } = czState;
     const base = item.hasSize && size === "L" ? item.priceLarge : item.price;
     const beanAdd = showBean && bean === BEAN_OPTIONS[1] ? BEAN_JUWARA_PRICE : 0;
-    return base + beanAdd + (addons || []).length * ADDON_PRICE;
+    return base + beanAdd + (addons || []).length * ADDON_PRICE + milkAdd(czOpts(item), czState.milk);
   }
 
   function renderCustomizeModal(){
@@ -2073,6 +2092,13 @@ const CATEGORIES = [
     }
 
     if(showIceSweet && !loading){
+      if(O.milk && O.milk.list.length > 1) html += `
+        <div class="cz-section">
+          <div class="cz-section-title">Pilihan susu</div>
+          <div class="cz-pills">
+            ${O.milk.list.map(x => { const e = (O.milk.extra[x] || 0) - (O.milk.extra[O.milk.def] || 0); return `<button class="cz-pill ${czState.milk===x?'sel':''}" data-group="milk" data-value="${x}">${x}${e > 0 ? ` <small>+${rupiah(e)}</small>` : ""}</button>`; }).join("")}
+          </div>
+        </div>`;
       if(O.sugar.length) html += `
         <div class="cz-section">
           <div class="cz-section-title">Level gula</div>
@@ -2085,6 +2111,13 @@ const CATEGORIES = [
           <div class="cz-section-title">Level es</div>
           <div class="cz-pills">
             ${O.ice.map(x => `<button class="cz-pill ${ice===x?'sel':''}" data-group="ice" data-value="${x}">${x}</button>`).join("")}
+          </div>
+        </div>`;
+      if(O.whip && O.whip.list.length > 1) html += `
+        <div class="cz-section">
+          <div class="cz-section-title">Whipped cream</div>
+          <div class="cz-pills">
+            ${O.whip.list.map(x => `<button class="cz-pill ${czState.whip===x?'sel':''}" data-group="whip" data-value="${x}">${x}</button>`).join("")}
           </div>
         </div>`;
       if(O.syrup.length) html += `
@@ -2171,6 +2204,8 @@ const CATEGORIES = [
         ice: showIceSweet && suhu !== "Hot" && O.ice.length ? ice : null,
         suhu: showIceSweet ? suhu : null,
         bean: showBean ? bean : null,
+        whip: showIceSweet && O.whip ? czState.whip : null,
+        milk: showIceSweet && O.milk && czState.milk !== O.milk.def ? czState.milk : null,
         addons: showIceSweet ? addons.slice() : [],
         note: (czState.note || "").trim(),
         qty, unitPrice: czUnitPrice(),
@@ -2211,6 +2246,8 @@ const CATEGORIES = [
     if(l.bean && l.bean !== BEAN_OPTIONS[0]) parts.push(l.bean);
     if(l.sweetness) parts.push(l.sweetness);
     if(l.ice) parts.push(l.ice);
+    if(l.milk) parts.push(l.milk);
+    if(l.whip) parts.push(l.whip);
     if(l.addons && l.addons.length) parts.push("+ " + l.addons.join(" + "));
     if(l.note) parts.push("Catatan: " + l.note);
     return parts.join(", ");
@@ -2295,7 +2332,7 @@ const CATEGORIES = [
   }
   // Tanda tangan pesanan: kalau isi pesanan berubah setelah dikonfirmasi, konfirmasi diminta lagi.
   function orderSig(){
-    return JSON.stringify([cartLines.map(l => [l.lineId, l.name, l.size, l.suhu, l.sweetness, l.ice, l.bean, l.addons, l.note, l.qty, l.unitPrice]), kantong, totalEl.textContent, document.getElementById("storeAddr").value]);
+    return JSON.stringify([cartLines.map(l => [l.lineId, l.name, l.size, l.suhu, l.sweetness, l.ice, l.whip, l.milk, l.bean, l.addons, l.note, l.qty, l.unitPrice]), kantong, totalEl.textContent, document.getElementById("storeAddr").value]);
   }
   function openOrderConfirm(onOk, okLabel){
     const ov = document.getElementById("orderConfirm");
@@ -2823,6 +2860,18 @@ const CATEGORIES = [
       .replace(/\b(tambah|tambahan|plus|add|pakai|pake|dengan|with|ya|dong|kak|min)\b/gi, " ")
       .replace(/\s+/g, " ").trim();
 
+    // whipped cream (pilihan gratis): "no whip", "whipped cream chocolate", "whip vanilla"
+    const WH = "whip(?:ped)?(?:\\s*cream)?|cream|krim";
+    const WV = "vanilla|vanila|choco(?:late)?|coklat|cokelat|cokelat";
+    const wRes = [
+      [new RegExp("\\b(?:no|tanpa|tdk|tidak pakai|gak pakai|ga pakai|without)\\s*(?:" + WH + ")\\b", "i"), "no"],
+      [new RegExp("\\b(?:" + WH + ")\\s*(" + WV + ")\\b", "i"), null],
+      [new RegExp("\\b(" + WV + ")\\s*(?:whip(?:ped)?(?:\\s*cream)?)\\b", "i"), null]
+    ];
+    for(const [re, fixed] of wRes){
+      const wm = line.match(re);
+      if(wm){ c.whipText = wm[0]; c.whip = fixed || (/vanil/i.test(wm[1]) ? "vanilla" : "choco"); line = line.replace(re, " "); break; }
+    }
     // level gula & es
     const take = (re) => { if(re.test(line)){ line = line.replace(re, " "); return true; } return false; };
     for(const k of ["no", "less", "extra", "normal"]) if(!c.sugar && take(QG_SUG[k])) c.sugar = k;
@@ -2853,6 +2902,8 @@ const CATEGORIES = [
     if(QG_SIZE_LARGE_WORDS.test(line)){ size = "large"; line = line.replace(QG_SIZE_LARGE_WORDS, " ").trim(); }
     else if(QG_SIZE_REG_WORDS.test(line)){ size = "reg"; line = line.replace(QG_SIZE_REG_WORDS, " ").trim(); }
 
+    const OAT_RE = /\b(?:susu\s+)?(?:oat(?:s|side)?(?:\s*milk)?|oatmilk)\b/gi;
+    c.oat = /\b(?:oat|oats|oatside|oatmilk)\b/i.test(line);
     const base = { raw, idx, qty, size, item: null, stock: null, alts: [], warns: [], addons: [], note: c.note, canon: "" };
     // kata "ice/es/dingin" kadang bagian nama menu (Duo Shot Iced Shaken): coba dengan dan tanpa
     const qA = qgNormalize(line.replace(/\b(iced?|dingin|cold|es)\b/gi, " ")), qB = qgNormalize(line);
@@ -2860,7 +2911,9 @@ const CATEGORIES = [
     const rA = qgRank(qA), rB = qgRank(qB);
     const strippedWords = qgStripAddons(qgQueryWords(qA));
     const rC = strippedWords.length && strippedWords.length < qgQueryWords(qA).length ? qgRank(strippedWords.join(" ")) : null;
+    const rD = c.oat && qgNormalize(qA.replace(OAT_RE, " ")) ? qgRank(qgNormalize(qA.replace(OAT_RE, " "))) : null;
     let best = rA;
+    if(rD && rD.ranked.length && (!best.ranked.length || rD.ranked[0].sc > best.ranked[0].sc + 0.02)) best = rD;
     if(rB.ranked.length && (!best.ranked.length || rB.ranked[0].sc > best.ranked[0].sc + 0.02)) best = rB;
     if(rC && rC.ranked.length && (!best.ranked.length || rC.ranked[0].sc > best.ranked[0].sc + 0.02)) best = rC;
     const ranked = best.ranked, qWords = qgQueryWords(qA);
@@ -2894,12 +2947,24 @@ const CATEGORIES = [
       base.sugar = pickLevel(O.sugar, c.sugar, "sugar", "Level gula");
       base.ice = base.suhu === "Hot" ? null : pickLevel(O.ice, c.ice, "ice", "Level es");
       if(base.suhu === "Hot" && c.ice) w.push("Level es diabaikan karena minuman Hot");
+      base.whip = O.whip ? O.whip.def : null;
+      if(c.whip && O.whip){
+        const f = O.whip.list.find(x => c.whip === "no" ? /^no\b|tanpa/i.test(x) : c.whip === "vanilla" ? /vanil/i.test(x) && !/^no\b/i.test(x) : /choco|coklat/i.test(x) && !/^no\b/i.test(x));
+        if(f) base.whip = f; else w.push("Whipped cream " + (c.whip === "no" ? "tanpa" : c.whip) + " tidak tersedia untuk menu ini");
+      }
+      base.milk = null;
+      if(c.oat && !/oat/i.test(it.name)){
+        if(O.milk){ const f = O.milk.list.find(x => /oat/i.test(x)); if(f && f !== O.milk.def) base.milk = f; else if(!f) w.push("Susu oat tidak tersedia untuk menu ini"); }
+        else w.push("Pilihan susu tidak tersedia untuk menu ini");
+      }
       base.bean = O.bean ? BEAN_OPTIONS[0] : null;
       if(c.bean){ if(O.bean) base.bean = BEAN_OPTIONS[1]; else w.push("Juwara Beans tidak tersedia untuk menu ini"); }
 
       // syrup / topping dari kata sisa
       const nameWords = qgNameWords(it).words;
       let left = qWords.filter(q => !nameWords.some(n => qgTokSim(q, n) >= 0.6));
+      if(c.oat && !/oat/i.test(it.name)) left = left.filter(l => !/^(oat|oats|oatside|oatmilk|susu|milk)$/.test(l));
+      if(c.whipText && !O.whip && c.whip !== "no") left = left.concat(qgQueryWords(qgNormalize(c.whipText)));
       const GENERIC = QG_GENERIC;
       const cands = qgAddonCands(O).filter(cd => [...(O.syrup || []), ...(O.topping || [])].includes(cd.n));
       cands.forEach(cd => {
@@ -2920,6 +2985,8 @@ const CATEGORIES = [
     if(c.sugar) cn.push(c.sugar + " sugar");
     if(c.ice) cn.push(c.ice + " ice");
     if(c.bean) cn.push("juwara");
+    if(c.oat && base.milk && /oat/i.test(base.milk) && !/oat/i.test(it.name)) cn.push("oat");
+    if(c.whip && base.whip) cn.push(c.whip === "no" ? "no whip" : "whip " + c.whip);
     base.addons.forEach(a => cn.push(a));
     if(base.note) cn.push("catatan: " + base.note);
     base.canon = cn.join(" ");
@@ -2933,7 +3000,7 @@ const CATEGORIES = [
   function qgUnitPrice(item, size, r){
     const base = (item.hasSize && size === "large") ? item.priceLarge : item.price;
     if(!r) return base;
-    return base + (r.bean === BEAN_OPTIONS[1] ? BEAN_JUWARA_PRICE : 0) + (r.addons ? r.addons.length : 0) * ADDON_PRICE;
+    return base + (r.bean === BEAN_OPTIONS[1] ? BEAN_JUWARA_PRICE : 0) + (r.addons ? r.addons.length : 0) * ADDON_PRICE + milkAdd(czOpts(item), r.milk);
   }
 
   function qgRerender(){
@@ -2963,7 +3030,7 @@ const CATEGORIES = [
           const kosong = r.stock === "kosong";
           const unit = r.price;
           const sizeLabel = r.item.hasSize ? (r.size === "large" ? "Large" : "Reguler") : null;
-          const metaParts = [sizeLabel, r.suhu, r.sugar, r.ice, (r.bean === BEAN_OPTIONS[1] ? r.bean : null), (r.addons.length ? "+ " + r.addons.join(" + ") : null), (r.note ? "Catatan: " + r.note : null), "x" + r.qty].filter(Boolean);
+          const metaParts = [sizeLabel, r.suhu, r.sugar, r.ice, r.milk, r.whip, (r.bean === BEAN_OPTIONS[1] ? r.bean : null), (r.addons.length ? "+ " + r.addons.join(" + ") : null), (r.note ? "Catatan: " + r.note : null), "x" + r.qty].filter(Boolean);
           const badge = r.stock === "ada" ? `<span class="qg-stok ada">Stock tersedia</span>` : kosong ? `<span class="qg-stok kosong">Stock kosong, silahkan ganti item</span>` : "";
           return `<div class="qg-row${kosong ? " warn" : ""}">
             <div class="qg-main">
@@ -3049,6 +3116,8 @@ const CATEGORIES = [
             ice: it.isDrink ? r.ice : null,
             suhu: it.isDrink ? r.suhu : null,
             bean: it.isDrink ? r.bean : null,
+            whip: it.isDrink ? (r.whip || null) : null,
+            milk: it.isDrink ? (r.milk || null) : null,
             addons: it.isDrink ? r.addons.slice() : [],
             note: r.note || "",
             qty: r.qty,
