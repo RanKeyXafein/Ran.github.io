@@ -120,7 +120,15 @@ module.exports = async function handler(req, res) {
         hasil.push({ menu: p.name, harga: j.price, size: sz.map((c) => c.label + ':' + c.extra_price).join(' | ') || '(tidak ada opsi size)', kunci_lain: kunci.join(',') || undefined });
       });
     }
+    // cari teks "kantung/kantong/belanja" di SELURUH data menu dan data outlet (bukan hanya nama produk)
+    const mentah = JSON.stringify({ outlet: entri, menu: j });
+    const potongan = [];
+    const re = /kantung|kantong|belanja|takeaway|take away|tote/ig;
+    let mm;
+    while ((mm = re.exec(mentah)) && potongan.length < 12) potongan.push(mentah.slice(Math.max(0, mm.index - 120), mm.index + 160));
     return kirim(200, {
+      teks_kantung_di_data_menu_atau_outlet: potongan.length ? potongan : 'tidak ditemukan',
+      ukuran_data_menu: mentah.length,
       outlet_id: id, jumlah_menu: semua.length, dicek: hasil.length,
       menu_bernama_large: mirip,
       large_ada_selisih: hasil.filter((x) => /Large:[1-9]/.test(x.size)).length,
@@ -152,7 +160,7 @@ module.exports = async function handler(req, res) {
     const j = menu.json || {};
     const meta = {};
     for (const [k, v] of Object.entries(j)) if (k !== 'groups') meta[k] = v;
-    const kata = /tas|bag|kantong|takeaway|take away|take-away|paper|carrier|packaging|kemasan|plastik|biaya|fee|charge/i;
+    const kata = /\btas\b|bag|kantong|kantung|belanja|takeaway|take away|take-away|paper|carrier|packaging|kemasan|plastik|biaya|fee|charge/i;
     const semua = [];
     for (const g of j.groups || []) for (const p of g.products || []) semua.push({ grup: g.name, id: p.id, name: p.name, price: p.price, sold_out: p.sold_out });
     return kirim(200, {
@@ -161,6 +169,30 @@ module.exports = async function handler(req, res) {
       meta_menu: meta,
       daftar_grup: (j.groups || []).map((g) => g.name + ' (' + (g.products || []).length + ')'),
       produk_mirip_tas_atau_biaya: semua.filter((p) => kata.test(p.name) || kata.test(p.grup)),
+    });
+  }
+
+  // Mode frappe: ?frappe=1&cari=NAMA OUTLET (atau &outlet=ID). Tampilkan opsi mentah beberapa menu Frappe.
+  if (q.get('frappe')) {
+    let id = q.get('outlet') || '';
+    if (!id) {
+      const kata = q.get('cari') || '';
+      if (!/^[A-Za-z0-9 %._~+-]{2,60}$/.test(kata)) return kirim(400, { error: 'isi ?cari=nama atau ?outlet=ID' });
+      id = String(cariId((await panggil('/menu/kopken/outlets?q=' + encodeURIComponent(kata), KEY)).json) || '');
+    }
+    if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(id)) return kirim(400, { error: 'outlet tidak ketemu' });
+    const menu = await panggil('/menu/kopken/outlets/' + id, KEY);
+    const semua = [];
+    for (const g of (menu.json && menu.json.groups) || []) for (const p of g.products || []) semua.push({ grup: g.name, id: p.id, name: p.name });
+    const frap = semua.filter((p) => /frappe|frappuccino|blend/i.test(p.name + ' ' + p.grup)).slice(0, 5);
+    const pembanding = semua.find((p) => /^americano$/i.test(p.name)) || semua.find((p) => /latte/i.test(p.name));
+    const daftar = pembanding ? frap.concat([pembanding]) : frap;
+    const hasil = await Promise.all(daftar.map((p) => panggil('/menu/kopken/outlets/' + id + '/products/' + encodeURIComponent(p.id), KEY)));
+    return kirim(200, {
+      outlet_id: id,
+      jumlah_menu_frappe_ditemukan: frap.length,
+      nama_grup_opsi_per_menu: daftar.map((p, i) => ({ menu: p.name, grup_opsi: ((hasil[i].json && hasil[i].json.options) || []).map((o) => o.name) })),
+      opsi_mentah: daftar.map((p, i) => ({ menu: p.name, status: hasil[i].status, options: (hasil[i].json && hasil[i].json.options) || hasil[i].teks.slice(0, 500) })),
     });
   }
 
