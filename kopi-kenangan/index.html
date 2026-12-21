@@ -607,6 +607,9 @@
   .qris-amt{font-family:var(--font-h);font-size:28px;font-weight:600;color:var(--pri-d);margin:4px 0 8px}
   .qris-modal .combo-msg{font-size:13.5px;margin-top:6px}
   .qris-close{display:block;width:100%;margin-top:8px}
+
+  .qg-warn{margin-top:4px;font-size:12px;font-weight:700;color:var(--warn)}
+  .qg-hint b{color:var(--pri-d)}
 </style>
 </head>
 <body>
@@ -2658,7 +2661,7 @@ const CATEGORIES = [
   }
 
   // ---- pencocokan toleran typo ----
-  const QG_ALIAS = { kkm:"kopi kenangan mantan", kopken:"kopi kenangan", kkmantan:"kopi kenangan mantan", duo:"dua", cokelat:"choco", coklat:"choco", chocolate:"choco" };
+  const QG_ALIAS = { kkm:"kopi kenangan mantan", kopken:"kopi kenangan", kkmantan:"kopi kenangan mantan", dua:"duo", cokelat:"choco", coklat:"choco", chocolate:"choco" };
   function qgLev(a, b){
     const m = a.length, n = b.length; if(!m) return n; if(!n) return m;
     let prev = Array.from({length:n+1}, (_, j) => j);
@@ -2708,53 +2711,155 @@ const CATEGORIES = [
     return (it.hidden || it.soldOut) ? "kosong" : "ada";
   }
 
+  const QG_RE = {
+    sugar: { no: /\bno\b|tanpa|zero|non/i, less: /less|sedikit|low/i, extra: /extra|more/i, normal: /normal/i },
+    ice:   { no: /\bno\b|tanpa|zero|non/i, less: /less|sedikit|low/i, extra: /extra|more/i, normal: /normal/i }
+  };
+  const QG_LV = (w) => ({
+    no:     new RegExp("\\b(?:no|tanpa|zero|non)\\s*" + w + "\\b|\\b" + w + "\\s*(?:no|zero|0)\\b", "i"),
+    less:   new RegExp("\\b(?:less|sedikit|dikit|kurang|low|half|setengah)\\s*" + w + "\\b|\\b" + w + "\\s*(?:less|dikit|sedikit|kurang)\\b", "i"),
+    extra:  new RegExp("\\b(?:extra|more|banyak|double)\\s*" + w + "\\b|\\b" + w + "\\s*(?:extra|more|banyak)\\b", "i"),
+    normal: new RegExp("\\bnormal\\s*" + w + "\\b|\\b" + w + "\\s*normal\\b", "i")
+  });
+  const QG_SUG = QG_LV("(?:su+g+[ae]*r+|gula|manis|sweet)"), QG_ICE = QG_LV("(?:ice+|es|batu)");
+
+  function qgRank(query){
+    const qWords = qgQueryWords(query);
+    if(!qWords.length) return { qWords, ranked: [] };
+    const ranked = ALL.map(it => ({ it, sc: qgScore(qWords, it) })).sort((a, b) => b.sc - a.sc || (qgStock(a.it) === "kosong") - (qgStock(b.it) === "kosong"));
+    return { qWords, ranked };
+  }
+
+  const QG_GENERIC = new Set(["syrup", "sauce", "topping", "sirup"]);
+  function qgAddonCands(O){
+    return [...(O ? [...(O.syrup || []), ...(O.topping || [])] : []), ...SYRUP_OPTIONS, ...TOPPING_OPTIONS]
+      .filter((n, i, a) => a.indexOf(n) === i)
+      .map(n => { const ws = qgNormalize(n).split(" ").filter(Boolean); return { n, sig: ws.filter(x => !QG_GENERIC.has(x)), gen: ws.some(x => QG_GENERIC.has(x)) }; })
+      .filter(c => c.sig.length).sort((a, b) => b.sig.length - a.sig.length);
+  }
+  // buang kata syrup/topping dari query supaya tidak mengganggu pencocokan nama menu
+  function qgStripAddons(words){
+    let left = words.slice();
+    qgAddonCands().forEach(cd => {
+      if(!cd.sig.every(sw => left.some(l => qgTokSim(l, sw) >= 0.75))) return;
+      left = left.filter(l => !cd.sig.some(sw => qgTokSim(l, sw) >= 0.75) && !QG_GENERIC.has(l));
+    });
+    return left;
+  }
+
   function qgParseLine(raw, idx){
     let line = raw.trim();
     if(!line) return null;
+    const c = { suhu: null, sugar: null, ice: null, bean: false, note: "" };
 
-    // buang kata pilihan yang bukan nama menu (less sugar, normal ice, hot, dll)
-    line = line
-      .replace(/\b(less|no|extra|normal|more|tanpa|sedikit|dikit)\s+(sugar|gula|ice|es)\b/gi, " ")
-      .replace(/\b(sugar|gula|ice|es)\s+(less|normal|dikit|sedikit)\b/gi, " ")
-      .replace(/\b(hot|panas|dingin|cold)\b/gi, " ")
+    // catatan bebas di akhir baris
+    const nm = line.match(/(?:^|\s)(?:catatan|note|notes|cttn)\s*[:\-]?\s*(.+)$/i);
+    if(nm){ c.note = nm[1].trim(); line = line.slice(0, nm.index).trim(); }
+
+    line = line.replace(/[,;\/&+]/g, " ")
+      .replace(/\b(tambah|tambahan|plus|add|pakai|pake|dengan|with|ya|dong|kak|min)\b/gi, " ")
       .replace(/\s+/g, " ").trim();
 
-    let qty = 1, qtySet = false;
+    // level gula & es
+    const take = (re) => { if(re.test(line)){ line = line.replace(re, " "); return true; } return false; };
+    for(const k of ["no", "less", "extra", "normal"]) if(!c.sugar && take(QG_SUG[k])) c.sugar = k;
+    for(const k of ["no", "less", "extra", "normal"]) if(!c.ice && take(QG_ICE[k])) c.ice = k;
+    if(take(/\b(hot|panas|anget|hangat)\b/i)) c.suhu = "Hot";
+    if(take(/\bjuwara(?:\s*beans?)?\b/i)) c.bean = true;
+    line = line.replace(/\s+/g, " ").trim();
+
+    // jumlah
+    let qty = 1;
     let m = line.match(/^(\d+)\s*[xX]?\s+(.+)$/);
-    if(m){ qty = parseInt(m[1], 10) || 1; qtySet = true; line = m[2]; }
+    if(m){ qty = parseInt(m[1], 10) || 1; line = m[2]; }
     else {
       m = line.match(/^(.*?)\s*[xX]\s*(\d+)\s*$/);
-      if(m){ line = m[1]; qty = parseInt(m[2], 10) || 1; qtySet = true; }
+      if(m){ line = m[1]; qty = parseInt(m[2], 10) || 1; }
       else {
         m = line.match(/^(.*?)\s*\(\s*(\d+)\s*\)\s*$/);
-        if(m){ line = m[1]; qty = parseInt(m[2], 10) || 1; qtySet = true; }
+        if(m){ line = m[1]; qty = parseInt(m[2], 10) || 1; }
         else {
           m = line.match(/^(.*\D)\s+(\d{1,2})$/);
-          if(m){ line = m[1]; qty = parseInt(m[2], 10) || 1; qtySet = true; }
+          if(m){ line = m[1]; qty = parseInt(m[2], 10) || 1; }
         }
       }
     }
 
+    // ukuran
     let size = "reg";
-    if(QG_SIZE_LARGE_WORDS.test(line)){ size = "large"; line = line.replace(QG_SIZE_LARGE_WORDS, "").trim(); }
-    else if(QG_SIZE_REG_WORDS.test(line)){ size = "reg"; line = line.replace(QG_SIZE_REG_WORDS, "").trim(); }
+    if(QG_SIZE_LARGE_WORDS.test(line)){ size = "large"; line = line.replace(QG_SIZE_LARGE_WORDS, " ").trim(); }
+    else if(QG_SIZE_REG_WORDS.test(line)){ size = "reg"; line = line.replace(QG_SIZE_REG_WORDS, " ").trim(); }
 
-    const query = qgNormalize(line);
-    const base = { raw, idx, qty, size, item: null, stock: null, alts: [] };
-    if(!query) return base;
-    const qWords = qgQueryWords(query);
-    if(!qWords.length) return base;
-
-    const ranked = ALL.map(it => ({ it, sc: qgScore(qWords, it) })).sort((a, b) => b.sc - a.sc || (qgStock(a.it) === "kosong") - (qgStock(b.it) === "kosong"));
+    const base = { raw, idx, qty, size, item: null, stock: null, alts: [], warns: [], addons: [], note: c.note, canon: "" };
+    // kata "ice/es/dingin" kadang bagian nama menu (Duo Shot Iced Shaken): coba dengan dan tanpa
+    const qA = qgNormalize(line.replace(/\b(iced?|dingin|cold|es)\b/gi, " ")), qB = qgNormalize(line);
+    if(!qA && !qB) return base;
+    const rA = qgRank(qA), rB = qgRank(qB);
+    const strippedWords = qgStripAddons(qgQueryWords(qA));
+    const rC = strippedWords.length && strippedWords.length < qgQueryWords(qA).length ? qgRank(strippedWords.join(" ")) : null;
+    let best = rA;
+    if(rB.ranked.length && (!best.ranked.length || rB.ranked[0].sc > best.ranked[0].sc + 0.02)) best = rB;
+    if(rC && rC.ranked.length && (!best.ranked.length || rC.ranked[0].sc > best.ranked[0].sc + 0.02)) best = rC;
+    const ranked = best.ranked, qWords = qgQueryWords(qA);
+    if(!ranked.length) return base;
     const top = ranked[0];
     const near = ranked.filter(x => x !== top && x.sc >= Math.max(0.45, top.sc - 0.15)).slice(0, 3).map(x => x.it);
-    if(top && top.sc >= 0.62){
-      base.item = top.it; base.stock = qgStock(top.it);
-      if(top.sc < 0.92) base.alts = near;
-      if(base.stock === "kosong") base.alts = ranked.filter(x => x.it !== top.it && qgStock(x.it) !== "kosong" && x.sc >= 0.4).slice(0, 3).map(x => x.it);
-    } else {
+    if(top.sc < 0.62){
       base.alts = ranked.filter(x => x.sc >= 0.4).slice(0, 3).map(x => x.it);
+      return base;
     }
+    const it = top.it;
+    base.item = it; base.stock = qgStock(it);
+    if(top.sc < 0.92) base.alts = near;
+    if(base.stock === "kosong") base.alts = ranked.filter(x => x.it !== it && qgStock(x.it) !== "kosong" && x.sc >= 0.4).slice(0, 3).map(x => x.it);
+
+    // pilihan custom (hanya minuman)
+    base.suhu = it.isDrink ? "Ice" : null;
+    if(it.isDrink){
+      const O = czOpts(it);
+      const w = base.warns;
+      if(c.suhu === "Hot"){ if(O.suhu.includes("Hot")) base.suhu = "Hot"; else w.push("Hot belum tersedia untuk menu ini, dibuat Ice"); }
+      const pickLevel = (list, want, group, label) => {
+        if(!list || !list.length) { if(want) w.push(label + " tidak tersedia untuk menu ini"); return null; }
+        if(want){
+          const f = list.find(x => QG_RE[group][want].test(x));
+          if(f) return f;
+          w.push(label + " " + want + " tidak tersedia untuk menu ini");
+        }
+        return list.find(x => /normal/i.test(x)) || list[0];
+      };
+      base.sugar = pickLevel(O.sugar, c.sugar, "sugar", "Level gula");
+      base.ice = base.suhu === "Hot" ? null : pickLevel(O.ice, c.ice, "ice", "Level es");
+      if(base.suhu === "Hot" && c.ice) w.push("Level es diabaikan karena minuman Hot");
+      base.bean = O.bean ? BEAN_OPTIONS[0] : null;
+      if(c.bean){ if(O.bean) base.bean = BEAN_OPTIONS[1]; else w.push("Juwara Beans tidak tersedia untuk menu ini"); }
+
+      // syrup / topping dari kata sisa
+      const nameWords = qgNameWords(it).words;
+      let left = qWords.filter(q => !nameWords.some(n => qgTokSim(q, n) >= 0.6));
+      const GENERIC = QG_GENERIC;
+      const cands = qgAddonCands(O).filter(cd => [...(O.syrup || []), ...(O.topping || [])].includes(cd.n));
+      cands.forEach(cd => {
+        if(!cd.sig.length) return;
+        const hit = cd.sig.every(sw => left.some(l => qgTokSim(l, sw) >= 0.75));
+        if(!hit) return;
+        base.addons.push(cd.n);
+        left = left.filter(l => !cd.sig.some(sw => qgTokSim(l, sw) >= 0.75) && !(GENERIC.has(l)));
+      });
+      left = left.filter(l => !GENERIC.has(l) && l.length >= 3);
+      if(left.length) w.push("Kata ini diabaikan: " + left.join(" "));
+    }
+    base.price = qgUnitPrice(it, size, base);
+    // tulisan baku untuk tombol "Maksudmu"
+    const cn = [];
+    if(size === "large") cn.push("large");
+    if(base.suhu === "Hot") cn.push("hot");
+    if(c.sugar) cn.push(c.sugar + " sugar");
+    if(c.ice) cn.push(c.ice + " ice");
+    if(c.bean) cn.push("juwara");
+    base.addons.forEach(a => cn.push(a));
+    if(base.note) cn.push("catatan: " + base.note);
+    base.canon = cn.join(" ");
     return base;
   }
 
@@ -2762,8 +2867,17 @@ const CATEGORIES = [
     return text.split("\n").map((l, i) => qgParseLine(l, i)).filter(Boolean);
   }
 
-  function qgUnitPrice(item, size){
-    return (item.hasSize && size === "large") ? item.priceLarge : item.price;
+  function qgUnitPrice(item, size, r){
+    const base = (item.hasSize && size === "large") ? item.priceLarge : item.price;
+    if(!r) return base;
+    return base + (r.bean === BEAN_OPTIONS[1] ? BEAN_JUWARA_PRICE : 0) + (r.addons ? r.addons.length : 0) * ADDON_PRICE;
+  }
+
+  function qgRerender(){
+    const el = document.getElementById("qgInput");
+    const had = el && document.activeElement === el, caret = el ? el.selectionStart : 0;
+    renderQuickGenBox();
+    if(had){ const n = document.getElementById("qgInput"); n.focus(); n.setSelectionRange(caret, caret); }
   }
 
   function renderQuickGenBox(){
@@ -2772,7 +2886,9 @@ const CATEGORIES = [
     const matched = qgResults.filter(r => r.item && r.stock !== "kosong");
     const habisRows = qgResults.filter(r => r.item && r.stock === "kosong");
     const unmatched = qgResults.filter(r => !r.item);
-    const total = matched.reduce((sum, r) => sum + qgUnitPrice(r.item, r.size) * r.qty, 0);
+    const total = matched.reduce((sum, r) => sum + r.price * r.qty, 0);
+    // ambil opsi asli menu dari API (sekali per menu), lalu hitung ulang
+    qgResults.forEach(r => { if(r.item && r.item.isDrink && !r.item._opts && !r.item._optTried && menuOutletId){ r.item._optTried = true; loadItemOptions(r.item).then(ok => { if(ok && quickGenOverlay.classList.contains("open")) qgRerender(); }); } });
 
     let rowsHtml = "";
     if(qgResults.length === 0){
@@ -2782,14 +2898,15 @@ const CATEGORIES = [
       rowsHtml = qgResults.map(r => {
         if(r.item){
           const kosong = r.stock === "kosong";
-          const unit = qgUnitPrice(r.item, r.size);
+          const unit = r.price;
           const sizeLabel = r.item.hasSize ? (r.size === "large" ? "Large" : "Reguler") : null;
-          const metaParts = [sizeLabel, "x" + r.qty].filter(Boolean);
+          const metaParts = [sizeLabel, r.suhu, r.sugar, r.ice, (r.bean === BEAN_OPTIONS[1] ? r.bean : null), (r.addons.length ? "+ " + r.addons.join(" + ") : null), (r.note ? "Catatan: " + r.note : null), "x" + r.qty].filter(Boolean);
           const badge = r.stock === "ada" ? `<span class="qg-stok ada">Stock tersedia</span>` : kosong ? `<span class="qg-stok kosong">Stock kosong, silahkan ganti item</span>` : "";
           return `<div class="qg-row${kosong ? " warn" : ""}">
             <div class="qg-main">
               <div class="qg-name">${r.item.name} ${badge}</div>
               <div class="qg-meta">${metaParts.join(" · ")}</div>
+              ${(r.warns || []).map(x => `<div class="qg-warn">${x}</div>`).join("")}
               ${chips(r)}
             </div>
             <div class="qg-amt">${kosong ? "\u2014" : rupiah(unit * r.qty)}</div>
@@ -2818,8 +2935,8 @@ const CATEGORIES = [
       <div class="cz-body">
         <div class="cz-section" style="margin-top:0">
           <div class="cz-section-title">List Orderan</div>
-          <textarea class="qg-textarea" id="qgInput" placeholder="Contoh:&#10;kopi kenangan mantan reg less sugar 1&#10;2x bluebericano large&#10;creamy cheesecake latte&#10;cheese cream long bread x3">${qgText}</textarea>
-          <p class="qg-hint">1 baris = 1 menu. Tambahkan "large"/"besar" untuk size Large (default Reguler), dan "2x" / "x2" untuk jumlah.</p>
+          <textarea class="qg-textarea" id="qgInput" placeholder="Contoh:&#10;kopi kenangan mantan large, less sugar, hot&#10;2x bluebericano large no ice&#10;americano juwara vanilla syrup&#10;cheese cream long bread x3">${qgText}</textarea>
+          <p class="qg-hint">1 baris = 1 menu. Tulis pilihan setelah nama menu, dipisah koma atau spasi: <b>large</b>, <b>hot</b>, <b>less sugar</b>, <b>no ice</b>, <b>juwara</b>, <b>vanilla syrup</b>, <b>catatan: ...</b>. Kalau tidak ditulis, otomatis Reguler, Ice, Normal Sugar, Normal Ice. Jumlah: <b>2x</b> atau <b>x2</b>.</p>
         </div>
         <div class="qg-results" id="qgResults">${rowsHtml}</div>
         <div class="qg-totalbar">
@@ -2848,7 +2965,7 @@ const CATEGORIES = [
       const lines = qgText.split("\n"), i = Number(btn.dataset.fixLine);
       const r = qgResults.find(x => x.idx === i), it = ALL.find(x => x.id === btn.dataset.fixItem);
       if(!r || !it) return;
-      lines[i] = (r.qty > 1 ? r.qty + "x " : "") + it.name + (r.size === "large" && it.hasSize ? " large" : "");
+      lines[i] = (r.qty > 1 ? r.qty + "x " : "") + it.name + (r.canon ? " " + r.canon : "") + (r.qty === 1 && r.size === "large" && !/large/.test(r.canon) ? "" : "");
       qgText = lines.join("\n");
       renderQuickGenBox();
     }));
@@ -2857,29 +2974,23 @@ const CATEGORIES = [
     if(!addBtn.disabled){
       addBtn.addEventListener("click", async () => {
         addBtn.disabled = true;
-        // ukuran Large butuh selisih harga dari detail produk, ambil dulu kalau outlet sudah dipilih
-        await Promise.all(matched.filter(r => r.item.isDrink && r.item.hasSize && r.size === "large").map(r => loadItemOptions(r.item)));
         matched.forEach(r => {
           lineSeq++;
-          let asli = null;
-          if(r.item.apiPrice > 0){
-            const isL = r.item.hasSize && r.size === "large";
-            if(!isL) asli = r.item.apiPrice;
-            else asli = officialLarge(r.item);
-          }
-          const sizeLabel = r.item.hasSize ? (r.size === "large" ? "Large" : "Reguler") : null;
+          const it = r.item;
           cartLines.push({
             lineId: "L" + lineSeq,
-            itemId: r.item.id,
-            name: r.item.name,
-            size: sizeLabel,
-            sweetness: r.item.isDrink ? SWEETNESS_OPTIONS[0] : null,
-            ice: r.item.isDrink ? ICE_OPTIONS[0] : null,
-            suhu: r.item.isDrink ? "Ice" : null,
-            note: "",
+            itemId: it.id,
+            name: it.name,
+            size: it.hasSize ? (r.size === "large" ? "Large" : "Reguler") : null,
+            sweetness: it.isDrink ? r.sugar : null,
+            ice: it.isDrink ? r.ice : null,
+            suhu: it.isDrink ? r.suhu : null,
+            bean: it.isDrink ? r.bean : null,
+            addons: it.isDrink ? r.addons.slice() : [],
+            note: r.note || "",
             qty: r.qty,
-            unitPrice: qgUnitPrice(r.item, r.size),
-            asli, asliOutlet: menuOutletId,
+            unitPrice: r.price,
+            asli: null, asliOutlet: menuOutletId,
           });
         });
         updateItemBadges();
