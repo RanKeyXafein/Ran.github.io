@@ -628,6 +628,31 @@
   .oc-check input{width:20px;height:20px;margin-top:1px;accent-color:var(--pri);flex-shrink:0}
   #ocOk:disabled{opacity:.45;cursor:not-allowed;transform:none}
   .oc-back{display:block;width:100%;margin-top:8px}
+
+  /* ===== pengumuman & gerbang tutup ===== */
+  .announce{display:flex;align-items:flex-start;gap:10px;margin:12px 0 0;padding:12px 12px 12px 14px;background:var(--cardpink);border:1.5px solid var(--line);border-radius:18px;color:var(--ink)}
+  .announce[hidden]{display:none}
+  .an-ico{flex:none;width:30px;height:30px;border-radius:50%;background:var(--btn);display:grid;place-items:center}
+  .an-ico svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .an-txt{flex:1;min-width:0;font-size:14px;font-weight:700;line-height:1.5;white-space:pre-line;word-break:break-word;padding-top:4px}
+  .an-txt a{color:inherit;text-decoration:underline}
+  .an-x{flex:none;border:none;background:transparent;color:var(--ink-dim);font-size:15px;cursor:pointer;padding:4px 6px;border-radius:8px}
+  .an-x:hover{background:rgba(255,255,255,.5)}
+  .closed-gate{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,var(--bg),var(--bg2));overflow:auto;transition:opacity .25s}
+  .closed-gate[hidden]{display:none}
+  .closed-gate.fade{opacity:0;pointer-events:none}
+  .cg-card{width:100%;max-width:380px;text-align:center;background:var(--card);border:1.5px solid var(--line);border-radius:28px;padding:28px 22px 24px;box-shadow:var(--shadow)}
+  .closed-gate.load .cg-card h2,.closed-gate.load .cg-card p,.closed-gate.load .cg-btn{visibility:hidden}
+  .cg-logo{display:block;width:92px;height:92px;margin:0 auto 14px;border-radius:50%;overflow:hidden;border:3px solid var(--line);background:var(--cardpink)}
+  .cg-logo img{width:100%;height:100%;object-fit:cover;display:block}
+  .cg-card h2{font-family:var(--font-h);font-size:24px;font-weight:600;line-height:1.2;color:var(--ink)}
+  .cg-card p{margin-top:10px;font-size:14.5px;font-weight:700;line-height:1.55;color:var(--ink-dim);white-space:pre-line;word-break:break-word}
+  .cg-btn{display:inline-block;margin-top:18px;padding:13px 22px;border-radius:999px;background:var(--btn);color:#fff;font-family:var(--font-h);font-size:15.5px;font-weight:600;text-decoration:none;box-shadow:var(--shadow)}
+
+  .an-title{display:flex;align-items:center;justify-content:center;gap:8px}
+  .an-title svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--btn-b,#f0568f)}
+  .an-msg{white-space:pre-line;word-break:break-word}
+  .an-msg a{color:inherit;text-decoration:underline}
 </style>
 </head>
 <body>
@@ -845,11 +870,28 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="announceModal" role="alertdialog" aria-modal="true" aria-label="Pengumuman">
+  <div class="modal">
+    <h3 class="an-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/></svg>Pengumuman</h3>
+    <p class="combo-msg an-msg" id="announceTxt"></p>
+    <button class="btn-primary" type="button" data-close>Mengerti</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="foodNote" role="alertdialog" aria-modal="true" aria-label="Pemberitahuan pesanan makanan">
   <div class="modal">
     <h3>Pesanan makanan belum berlaku</h3>
     <p class="combo-msg">Pesanan yang hanya berisi makanan minimal 3 item. Tambahkan 1 item lagi (makanan atau minuman), kemudian lanjut pesan.</p>
     <button class="btn-primary" type="button" data-close>Oke, aku tambah dulu</button>
+  </div>
+</div>
+
+<div class="closed-gate load" id="closedGate" role="alertdialog" aria-modal="true" aria-live="polite" aria-label="Status order">
+  <div class="cg-card">
+    <span class="cg-logo"><img id="cgLogo" alt=""></span>
+    <h2 id="cgTitle">Bluckeys belum buka</h2>
+    <p id="cgMsg"></p>
+    <a class="cg-btn" href="https://whatsapp.com/channel/0029VbCkXKb4inoq8D8RkV1q" target="_blank" rel="noopener">Lihat Channel Promo</a>
   </div>
 </div>
 
@@ -2334,6 +2376,7 @@ const CATEGORIES = [
   }
   // Pemeriksaan sebelum bayar / chat: minimal 2 item dan aturan kombinasi. true = lolos.
   function orderPrecheck(){
+    if(window.__siteClosed) return false;
     if(cartLines.length === 0) return false;
     if(cartLines.reduce((n, l) => n + l.qty, 0) < 2){
       document.getElementById("minNote").classList.add("open");
@@ -3588,12 +3631,14 @@ const CATEGORIES = [
     $("howBtn").addEventListener("click", () => openLayer(welcome));
     $("welcomeOk").addEventListener("click", () => { closeLayer(welcome); openOutlet(); });
     welcome.addEventListener("click", e => { if(e.target === welcome) closeLayer(welcome); });
-    try{
-      if(!sessionStorage.getItem("bj-welcome")){
-        sessionStorage.setItem("bj-welcome", "1");
-        openLayer(welcome);
-      }
-    }catch(_){ openLayer(welcome); }
+    window.__welcomeOnce = function(){
+      try{
+        if(!sessionStorage.getItem("bj-welcome")){
+          sessionStorage.setItem("bj-welcome", "1");
+          openLayer(welcome);
+        }
+      }catch(_){ openLayer(welcome); }
+    };
 
     // ---- chip kategori aktif saat scroll ----
     const chips = document.getElementById("catnav");
@@ -5960,6 +6005,100 @@ function qrisDynamic(amount){
   modal.addEventListener("click", e => { if(e.target === modal || e.target.closest("[data-qris-close]")) close(); });
   document.getElementById("qrisWa").addEventListener("click", () => { close(); document.getElementById("orderBtn").click(); });
 })();
+
+
+  // ================= STATUS TOKO & PENGUMUMAN (dari /api/status, diisi lewat halaman admin) =================
+  (function(){
+    const $ = id => document.getElementById(id);
+    const gate = $("closedGate");
+    window.__siteClosed = true;       // tertutup sampai status terbaca
+    let known = false, welcomed = false, lastAnn = "";
+    const logo = document.querySelector(".brand-ico img");
+    if(logo) $("cgLogo").src = logo.src;
+
+    // Format jawaban /api/status: satu baris satu isian, "nama = isi". \n di dalam isi = baris baru.
+    function parse(txt){
+      const o = {};
+      String(txt || "").replace(/\r/g, "").split("\n").forEach(line => {
+        if(/^\s*(#|\/\/)/.test(line)) return;
+        const m = line.match(/^\s*([A-Za-z_ ]+?)\s*[=:]\s*(.*?)\s*$/);
+        if(m) o[m[1].toLowerCase().replace(/\s+/g, "_")] = m[2].replace(/\\n/g, "\n");
+      });
+      return o;
+    }
+    const isOpen = v => /^(buka|open|on|ya|yes|1|true)$/i.test(String(v || "").trim());
+    const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const linkify = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+
+    // Pengumuman tampil sebagai popup, sekali per sesi untuk tiap teks. Menunggu popup selamat datang selesai dulu.
+    const annModal = $("announceModal"), welcomeEl = $("welcome");
+    let annPending = "";
+    function annShow(text){
+      annPending = "";
+      let seen = "";
+      try{ seen = sessionStorage.getItem("bj-ann") || ""; }catch(_){}
+      if(seen === text) return;
+      try{ sessionStorage.setItem("bj-ann", text); }catch(_){}
+      $("announceTxt").innerHTML = linkify(text);
+      annModal.classList.add("open");
+      document.body.classList.add("noscroll");
+    }
+    new MutationObserver(() => {
+      if(annPending && !welcomeEl.classList.contains("open") && !window.__siteClosed) annShow(annPending);
+    }).observe(welcomeEl, { attributes: true, attributeFilter: ["class"] });
+    function showAnnounce(text){
+      text = (text || "").trim();
+      if(!text){
+        annPending = ""; lastAnn = "";
+        if(annModal.classList.contains("open")){ annModal.classList.remove("open"); document.body.classList.remove("noscroll"); }
+        return;
+      }
+      if(text === lastAnn) return;
+      lastAnn = text;
+      if(welcomeEl.classList.contains("open")){ annPending = text; return; }
+      annShow(text);
+    }
+
+    function apply(o){
+      known = true;
+      const open = isOpen(o.status);
+      window.__siteClosed = !open;
+      if(open){
+        gate.classList.add("fade");
+        setTimeout(() => { if(!window.__siteClosed) gate.hidden = true; }, 300);
+        document.body.classList.remove("noscroll");
+        if(!welcomed){ welcomed = true; if(window.__welcomeOnce) window.__welcomeOnce(); }
+        showAnnounce(o.pengumuman);
+      }else{
+        gate.hidden = false; gate.classList.remove("fade", "load");
+        $("cgTitle").textContent = o.judul || "Bluckeys belum buka";
+        $("cgMsg").textContent = o.pesan || "Order belum dibuka. Pantau Channel Promo ya, nanti kami kabari kalau sudah buka.";
+        document.querySelectorAll(".sheet-overlay.open, .modal-overlay.open").forEach(e => e.classList.remove("open"));
+        document.body.classList.add("noscroll");
+        showAnnounce("");
+      }
+    }
+    function failOpen(){
+      // status tidak terbaca (jaringan / server): kalau belum pernah terbaca, anggap buka; kalau sudah, tetap pakai yang terakhir
+      if(known) return;
+      apply({ status: "buka" });
+    }
+    // Sumber tunggal: /api/status (Upstash). 204 = belum pernah diatur dari admin, dianggap TUTUP.
+    function ambil(){
+      return fetch("api/status?t=" + Date.now(), { cache: "no-store" })
+        .then(r => {
+          if(r.status === 200 && /text\/plain/i.test(r.headers.get("content-type") || "")) return r.text();
+          if(r.status === 204) return "status = tutup";
+          throw new Error("api " + r.status);
+        });
+    }
+    function load(){
+      return ambil().then(t => apply(parse(t))).catch(failOpen);
+    }
+    load();
+    setInterval(load, 30000);
+    document.addEventListener("visibilitychange", () => { if(!document.hidden) load(); });
+  })();
 
   render();
 
