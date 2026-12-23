@@ -747,7 +747,7 @@
     </div>
 
     <div class="receipt-option-row" id="tasRow">
-      <span class="receipt-option-label">Tas takeaway<br><small style="font-size:11px;line-height:1.35;display:block;margin-top:2px">Harga dan ketersediaan tas takeaway perlu konfirmasi admin, beritahu admin jika ingin memakai tas takeaway.</small><small id="tasNote" style="font-size:11px"></small></span>
+      <span class="receipt-option-label">Tas takeaway<br><small id="tasInfo" style="font-size:11px;line-height:1.35;display:block;margin-top:2px">Harga dan ketersediaan tas takeaway perlu konfirmasi admin, beritahu admin jika ingin memakai tas takeaway.</small><small id="tasNote" style="font-size:11px"></small></span>
       <div class="toggle-wrap" id="tasToggleWrap">
         <button class="toggle-btn active" id="kantongTidak" type="button">Tidak</button>
         <button class="toggle-btn" id="kantongYa" type="button">Ya</button>
@@ -821,7 +821,7 @@
     <h3>Selamat datang! Baca dulu ya</h3>
     <ul class="rules">
       <li>Harga sudah termasuk diskon 50% Kopi Kenangan + fee.</li>
-      <li>Minimal Pembelian 2 item.</li>
+      <li>Minimal Pembelian <span class="minN">2</span> item.</li>
       <li>Sentuh logo petir di samping kolom cari untuk menempel list orderan kamu, tidak perlu pilih item satu per satu.</li>
     </ul>
     <button class="btn-primary" id="welcomeOk" type="button">Oke, pilih outlet dulu</button>
@@ -856,8 +856,8 @@
 
 <div class="modal-overlay" id="minNote" role="alertdialog" aria-modal="true" aria-label="Minimal pembelian">
   <div class="modal">
-    <h3>Minimal pembelian 2 item</h3>
-    <p class="combo-msg">Pesanan 1 item belum bisa diproses. Tambahkan 1 item lagi, kemudian lanjut pesan.</p>
+    <h3>Minimal pembelian <span class="minN">2</span> item</h3>
+    <p class="combo-msg">Pesanan di bawah <span class="minN">2</span> item belum bisa diproses. Tambahkan item lagi, kemudian lanjut pesan.</p>
     <button class="btn-primary" type="button" data-close>Oke, aku tambah dulu</button>
   </div>
 </div>
@@ -881,7 +881,7 @@
 <div class="modal-overlay" id="foodNote" role="alertdialog" aria-modal="true" aria-label="Pemberitahuan pesanan makanan">
   <div class="modal">
     <h3>Pesanan makanan belum berlaku</h3>
-    <p class="combo-msg">Pesanan yang hanya berisi makanan minimal 3 item. Tambahkan 1 item lagi (makanan atau minuman), kemudian lanjut pesan.</p>
+    <p class="combo-msg">Pesanan yang hanya berisi makanan minimal <span id="foodN">3</span> item. Tambahkan item lagi (makanan atau minuman), kemudian lanjut pesan.</p>
     <button class="btn-primary" type="button" data-close>Oke, aku tambah dulu</button>
   </div>
 </div>
@@ -917,7 +917,9 @@
 </div>
 
 <script>
-  const WA_NUMBER = "6289522708062";
+  let WA_NUMBER = "6289522708062";
+  let MIN_ITEMS = 2;                // minimal jumlah item (bisa diubah dari admin)
+  let TAS_PRICE = 0;                // harga tas takeaway, 0 = konfirmasi admin (bisa diubah dari admin)
 
   const DRINK_CATS = new Set(["coffee","blueberry","kenangan-frappe","tea-blend","chocolate-sweets","thai-tea","little-kenangan","oatside-series","purple-cloud","cheesecake-berrylicious"]);
 
@@ -926,8 +928,8 @@
 
   // Opsi tambahan (mengikuti aplikasi), harga tambahan memakai harga sendiri
   const BEAN_OPTIONS = ["Kenangan Blend","Juwara Beans"];
-  const BEAN_JUWARA_PRICE = 4000;   // Juwara Beans: +Rp4.000
-  const ADDON_PRICE = 6500;         // tiap syrup / topping: +Rp6.500
+  let BEAN_JUWARA_PRICE = 4000;   // Juwara Beans: +Rp4.000
+  let ADDON_PRICE = 6500;         // tiap syrup / topping: +Rp6.500
   const BEAN_CATS = new Set(["coffee"]); // pilihan biji kopi hanya untuk kategori ini
   const SYRUP_OPTIONS = ["Vanilla Syrup","Hazelnut Syrup","Caramel Syrup","Salted Caramel Sauce","Choco Sauce","Butterscotch Sauce"];
   const TOPPING_OPTIONS = ["Espresso Shot Kenangan Blend","Espresso Shot Juwara Beans","Grass Jelly","Oreo","Whipped Cream Chocolate","Whipped Cream Vanilla","Gula Aren"];
@@ -2330,12 +2332,12 @@ const CATEGORIES = [
       if(kantong){
         linesEl.innerHTML += `<div class="line">
           <span class="l-name">Tas takeaway</span>
-          <span class="l-amt" style="font-size:12px">konfirmasi admin</span>
+          <span class="l-amt" style="font-size:12px">${TAS_PRICE > 0 ? rupiah(TAS_PRICE) : "konfirmasi admin"}</span>
         </div>`;
       }
     }
 
-    const total = subtotal;
+    const total = subtotal + (kantong && TAS_PRICE > 0 ? TAS_PRICE : 0);
     totalEl.textContent = rupiah(total);
     countEl.textContent = count + " item \u00b7 Sudah Include Diskon 50% + Fee";
     orderBtn.disabled = count === 0;
@@ -2370,7 +2372,7 @@ const CATEGORIES = [
   // Pesanan hanya makanan: 2 item belum bisa, harus minimal 3.
   function foodOnlyTooFew(){
     const total = cartLines.reduce((n, l) => n + l.qty, 0);
-    if(total !== 2) return false;
+    if(total >= MIN_ITEMS + 1) return false;
     const rows = cartLines.map(l => ALL.find(x => x.id === l.itemId));
     return rows.length > 0 && rows.every(it => it && !it.isDrink);
   }
@@ -2378,7 +2380,7 @@ const CATEGORIES = [
   function orderPrecheck(){
     if(window.__siteClosed) return false;
     if(cartLines.length === 0) return false;
-    if(cartLines.reduce((n, l) => n + l.qty, 0) < 2){
+    if(cartLines.reduce((n, l) => n + l.qty, 0) < MIN_ITEMS){
       document.getElementById("minNote").classList.add("open");
       return false;
     }
@@ -2402,7 +2404,7 @@ const CATEGORIES = [
       const label = czLineLabel(l);
       return `<div class="oc-row"><div class="oc-n">${l.name}<small>${label ? label + " · " : ""}x${l.qty}</small></div><div class="oc-p">${rupiah(l.unitPrice * l.qty)}</div></div>`;
     });
-    if(kantong) rows.push(`<div class="oc-row"><div class="oc-n">Tas takeaway<small>Harga dan ketersediaan dikonfirmasi admin</small></div><div class="oc-p"></div></div>`);
+    if(kantong) rows.push(`<div class="oc-row"><div class="oc-n">Tas takeaway<small>${TAS_PRICE > 0 ? "Ketersediaan dikonfirmasi admin" : "Harga dan ketersediaan dikonfirmasi admin"}</small></div><div class="oc-p">${TAS_PRICE > 0 ? rupiah(TAS_PRICE) : ""}</div></div>`);
     const outlet = document.getElementById("storeAddr").value.trim();
     const cust = document.getElementById("cust").value.trim();
     document.getElementById("ocList").innerHTML = rows.join("");
@@ -2448,7 +2450,8 @@ const CATEGORIES = [
     let total = subtotal;
     let tasLine = "";
     if(kantong){
-      tasLine = br + `Tas takeaway  x1  (harga & ketersediaan dikonfirmasi admin)`;
+      if(TAS_PRICE > 0){ total += TAS_PRICE; tasLine = br + `Tas takeaway  x1  ${rupiah(TAS_PRICE)}  (ketersediaan dikonfirmasi admin)`; }
+      else tasLine = br + `Tas takeaway  x1  (harga & ketersediaan dikonfirmasi admin)`;
     }
 
 
@@ -6098,6 +6101,47 @@ function qrisDynamic(amount){
     load();
     setInterval(load, 30000);
     document.addEventListener("visibilitychange", () => { if(!document.hidden) load(); });
+  })();
+
+
+  // ==========================================================================================
+  //  CARA ORDER  (popup "Selamat datang! Baca dulu ya" + tombol "Cara order")
+  //  CARA UBAH: edit tulisan di antara tanda kutip di daftar ATURAN di bawah ini.
+  //  - 1 baris = 1 poin. Tambah poin: salin satu baris lalu ubah isinya. Hapus poin: hapus barisnya.
+  //  - Jangan hapus tanda kutip " " dan koma , di ujung tiap baris.
+  //  - Kalau ada tanda kutip di dalam tulisan, tulis dengan \" (contoh: kata \"ini\").
+  //  - Tebalkan kata dengan **kata**. Maksimal 12 poin.
+  // ==========================================================================================
+  const JUDUL_CARA_ORDER = "Selamat datang! Baca dulu ya";
+  const TOMBOL_CARA_ORDER = "Oke, pilih outlet dulu";
+  const ATURAN = [
+    "Harga sudah termasuk diskon 50% Kopi Kenangan + fee.",
+    "Minimal Pembelian 2 item.",
+    "Sentuh logo petir di samping kolom cari untuk menempel list orderan kamu, tidak perlu pilih item satu per satu.",
+    "Nama pelanggan pada orderan tidak bisa selalu sesuai request dikarenakan pembatasan penggantian nama pada sistem.",
+    "Nama pelanggan pada orderan diinformasikan setelah orderan di proses.",
+  ];
+  // ==================== selesai, di bawah ini jangan diubah ====================
+  (function(){
+    const box = document.getElementById("welcome");
+    const ul = box && box.querySelector(".rules");
+    if(!ul) return;
+    function isi(el, t){
+      String(t).split(/\*\*/).forEach((p, i) => {
+        if(!p) return;
+        if(i % 2){ const b = document.createElement("b"); b.textContent = p; el.appendChild(b); }
+        else el.appendChild(document.createTextNode(p));
+      });
+    }
+    const baris = ATURAN.map(x => String(x || "").trim()).filter(Boolean).slice(0, 12);
+    if(baris.length){
+      ul.innerHTML = "";
+      baris.forEach(t => { const li = document.createElement("li"); isi(li, t.slice(0, 300)); ul.appendChild(li); });
+    }
+    const h = box.querySelector("h3");
+    if(h && String(JUDUL_CARA_ORDER || "").trim()) h.textContent = String(JUDUL_CARA_ORDER).trim().slice(0, 80);
+    const ok = document.getElementById("welcomeOk");
+    if(ok && String(TOMBOL_CARA_ORDER || "").trim()) ok.textContent = String(TOMBOL_CARA_ORDER).trim().slice(0, 40);
   })();
 
   render();
