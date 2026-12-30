@@ -660,6 +660,10 @@
   #bundleRoot{display:none}
   body.tab-bundle #bundleRoot{display:block}
   body.tab-bundle #menuRoot,body.tab-bundle #catnav,body.tab-bundle nav.catnav .searchrow,body.tab-bundle #menuGate{display:none !important}
+  .line-group{margin:12px 0 2px;font-size:12.5px;font-weight:800;color:var(--pri-d)}
+  .line-group:first-child{margin-top:0}
+  .line-group small{display:block;font-size:11.5px;font-weight:700;color:var(--ink-dim)}
+  .line-group em{font-style:normal;color:var(--warn)}
   .bd-intro{margin-top:22px;padding:14px 18px;border-radius:24px;background:var(--cardpink);font-size:13.5px;font-weight:700;line-height:1.5;color:var(--ink)}
   .bd-intro b{font-family:var(--font-h);font-size:19px;font-weight:600;display:block;margin-bottom:2px}
   .bd-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}
@@ -2363,11 +2367,15 @@ const CATEGORIES = [
   const orderBtn = document.getElementById("orderBtn");
 
   function render(){
-    let subtotal = 0, count = 0;
+    let subtotal = 0, count = 0, nBundle = 0, nLoose = 0;
+    const hasBundle = cartLines.some(l => l.bundle), hasLoose = cartLines.some(l => !l.bundle);
+    // bundle tampil dulu sebagai satu kesatuan, menu satuan di bawahnya
+    const ordered = hasBundle && hasLoose ? cartLines.filter(l => l.bundle).concat(cartLines.filter(l => !l.bundle)) : cartLines;
 
-    const lines = cartLines.map(l => {
+    const lines = ordered.map(l => {
       const sub = l.unitPrice * l.qty;
-      subtotal += sub; count += l.qty * (l.items || 1);
+      subtotal += sub; count += l.qty;
+      if(l.bundle) nBundle += l.qty; else nLoose += l.qty;
       const label = czLineLabel(l);
       const asliLine = "";
       return `<div class="line">
@@ -2379,6 +2387,12 @@ const CATEGORIES = [
     if(lines.length === 0){
       linesEl.innerHTML = '<p class="empty">Belum ada yang dipilih.<br>Yuk mulai pilih pesanan</p>';
     } else {
+      if(hasBundle && hasLoose){
+        const iBundle = ordered.findIndex(l => !l.bundle);
+        const need = nLoose < MIN_ITEMS ? ' <em>Tambah ' + (MIN_ITEMS - nLoose) + ' item lagi agar bisa diproses.</em>' : "";
+        lines.splice(iBundle, 0, '<div class="line-group">Menu satuan <small>dihitung pesanan terpisah, minimal ' + MIN_ITEMS + ' item.' + need + '</small></div>');
+        lines.unshift('<div class="line-group">Bundle <small>paket tetap, 1 bundle = 1 kesatuan</small></div>');
+      }
       linesEl.innerHTML = lines.join("");
       if(kantong){
         linesEl.innerHTML += `<div class="line">
@@ -2390,7 +2404,7 @@ const CATEGORIES = [
 
     const total = subtotal + (kantong && TAS_PRICE > 0 ? TAS_PRICE : 0);
     totalEl.textContent = rupiah(total);
-    countEl.textContent = count + " item \u00b7 Sudah Include Diskon 50% + Fee";
+    countEl.textContent = (hasBundle ? nBundle + " bundle" + (hasLoose ? " + " + nLoose + " item" : "") : count + " item") + " \u00b7 Sudah Include Diskon 50% + Fee";
     orderBtn.disabled = count === 0;
   }
 
@@ -2412,8 +2426,9 @@ const CATEGORIES = [
   // Kombinasi 1 makanan + 1 minuman hanya berlaku kalau minumannya Large.
   const LARGE_ONLY = new Set(["Thai Tea Loaded", "Thai Tea Aren", "Thai Tea Coffee", "Fresh Lemonade"]);
   function comboNeedsLarge(){
-    if(cartLines.reduce((n, l) => n + l.qty, 0) !== 2 || cartLines.length !== 2) return false;
-    const rows = cartLines.map(l => ({ l, it: ALL.find(x => x.id === l.itemId) }));
+    const LL = looseLines();
+    if(LL.reduce((n, l) => n + l.qty, 0) !== 2 || LL.length !== 2) return false;
+    const rows = LL.map(l => ({ l, it: ALL.find(x => x.id === l.itemId) }));
     if(rows.some(r => !r.it)) return false;
     const drinks = rows.filter(r => r.it.isDrink), foods = rows.filter(r => !r.it.isDrink);
     if(drinks.length !== 1 || foods.length !== 1) return false;
@@ -2422,9 +2437,10 @@ const CATEGORIES = [
   }
   // Pesanan hanya makanan: 2 item belum bisa, harus minimal 3.
   function foodOnlyTooFew(){
-    const total = cartLines.reduce((n, l) => n + l.qty, 0);
+    const LL = looseLines();
+    const total = LL.reduce((n, l) => n + l.qty, 0);
     if(total >= MIN_ITEMS + 1) return false;
-    const rows = cartLines.map(l => ALL.find(x => x.id === l.itemId));
+    const rows = LL.map(l => ALL.find(x => x.id === l.itemId));
     return rows.length > 0 && rows.every(it => it && !it.isDrink);
   }
   // Pemeriksaan sebelum bayar / chat: minimal 2 item dan aturan kombinasi. true = lolos.
@@ -2433,7 +2449,15 @@ const CATEGORIES = [
     if(cartLines.length === 0) return false;
     const bp = window.__bundleProblem ? window.__bundleProblem() : "";
     if(bp){ window.__bundleWarn(bp); return false; }
-    if(cartN() < MIN_ITEMS){
+    const LL = looseLines();
+    if(LL.length && LL.reduce((n, l) => n + l.qty, 0) < MIN_ITEMS){
+      const mm = document.querySelector("#minNote .combo-msg");
+      if(mm){
+        mm.dataset.def = mm.dataset.def || mm.innerHTML;
+        mm.innerHTML = cartLines.some(l => l.bundle)
+          ? 'Bundle sudah paket tetap. Menu di luar bundle dihitung pesanan terpisah, jadi minimal <span class="minN">' + MIN_ITEMS + '</span> item. Tambahkan item lagi, kemudian lanjut pesan.'
+          : mm.dataset.def;
+      }
       document.getElementById("minNote").classList.add("open");
       return false;
     }
@@ -6214,7 +6238,8 @@ function qrisDynamic(amount){
       ] },
   ];
   // ==================== selesai, di bawah ini jangan diubah ====================
-  function cartN(){ return cartLines.reduce((n, l) => n + l.qty * (l.items || 1), 0); }
+  function looseLines(){ return cartLines.filter(l => !l.bundle); }
+  function cartN(){ return cartLines.reduce((n, l) => n + l.qty, 0); }
   (function(){
     const $ = id => document.getElementById(id);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -6267,7 +6292,7 @@ function qrisDynamic(amount){
     // ---------- kartu bundle ----------
     function renderCards(){
       const prem = outletIsPrem();
-      let h = '<div class="bd-intro"><b>Bundle Hemat</b>Pilih paketnya, lalu pilih isinya sendiri. Harga paket tetap dan sudah termasuk diskon + fee.</div><div class="bd-list">';
+      let h = '<div class="bd-intro"><b>Bundle Hemat</b>Pilih paketnya, lalu pilih isinya sendiri. Harga paket tetap dan sudah termasuk diskon + fee. Bundle sudah paket tetap dan tidak bisa ditambah item satuan. Kalau mau tambah menu di luar bundle, dihitung pesanan terpisah dengan minimal item seperti biasa.</div><div class="bd-list">';
       BUNDLES.forEach(b => {
         const ok = bundleOk(b), add = addFor(b);
         const harga = b.tiers.map(t => t.harga + add), min = Math.min(...harga);
@@ -6482,6 +6507,7 @@ function qrisDynamic(amount){
   const ATURAN = [
     "Harga sudah termasuk diskon 50% Kopi Kenangan + fee.",
     "Minimal Pembelian 2 item.",
+    "Bundle sudah paket tetap dan tidak bisa ditambah item satuan. Kalau mau tambah menu di luar bundle, dihitung pesanan terpisah dengan minimal item seperti biasa.",
     "Sentuh logo petir di samping kolom cari untuk menempel list orderan kamu, tidak perlu pilih item satu per satu.",
     "Nama pelanggan pada orderan tidak bisa selalu sesuai request dikarenakan pembatasan penggantian nama pada sistem.",
     "Nama pelanggan pada orderan diinformasikan setelah orderan di proses.",
