@@ -653,6 +653,45 @@
   .an-title svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--btn-b,#f0568f)}
   .an-msg{white-space:pre-line;word-break:break-word}
   .an-msg a{color:inherit;text-decoration:underline}
+  /* ---------- BUNDLE ---------- */
+  .tabs{display:flex;gap:6px;padding:5px;margin-bottom:10px;border-radius:999px;background:var(--pri-soft)}
+  .tabs button{flex:1;border:none;border-radius:999px;padding:10px 12px;background:transparent;color:var(--pri-d);font-family:var(--font-h);font-size:16px;font-weight:600;cursor:pointer;transition:.15s}
+  .tabs button.on{background:var(--btn);color:#fff;box-shadow:0 8px 16px -10px var(--pri-glow)}
+  #bundleRoot{display:none}
+  body.tab-bundle #bundleRoot{display:block}
+  body.tab-bundle #menuRoot,body.tab-bundle #catnav,body.tab-bundle nav.catnav .searchrow,body.tab-bundle #menuGate{display:none !important}
+  .bd-intro{margin-top:22px;padding:14px 18px;border-radius:24px;background:var(--cardpink);font-size:13.5px;font-weight:700;line-height:1.5;color:var(--ink)}
+  .bd-intro b{font-family:var(--font-h);font-size:19px;font-weight:600;display:block;margin-bottom:2px}
+  .bd-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}
+  @media(min-width:720px){.bd-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .bd-card{display:flex;flex-direction:column;gap:8px;padding:18px 18px 16px;border-radius:30px;background:var(--card);border:2px solid var(--line);box-shadow:0 14px 24px -20px var(--pri-glow)}
+  .bd-card.off{opacity:.6}
+  .bd-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .bd-name{font-family:var(--font-h);font-size:21px;font-weight:600;line-height:1.2;color:var(--ink)}
+  .bd-isi{font-size:13px;font-weight:700;color:var(--ink-dim);margin-top:2px}
+  .bd-price{font-family:var(--font-h);font-size:21px;font-weight:600;color:var(--pri-d);white-space:nowrap;text-align:right}
+  .bd-price small{display:block;font-family:inherit;font-size:11.5px;font-weight:700;color:var(--ink-dim)}
+  .bd-tiers{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:var(--ink)}
+  .bd-tiers span{display:flex;justify-content:space-between;gap:10px;padding:6px 12px;border-radius:999px;background:var(--field)}
+  .bd-tiers span b{color:var(--pri-d)}
+  .bd-tag{align-self:flex-start;font-size:11.5px;font-weight:800;padding:4px 11px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+  .bd-tag.ok{background:var(--ok-bg);color:var(--ok)}
+  .bd-btn{margin-top:4px;padding:13px;border:none;border-radius:999px;background:var(--btn);color:#fff;font-family:var(--font-h);font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 10px 18px -12px var(--pri-glow)}
+  .bd-btn:disabled{background:var(--pri-soft);color:var(--ink-dim);box-shadow:none;cursor:not-allowed}
+  .bz .cz-pill{padding:8px 14px;font-size:13px}
+  .bz .cz-pill[disabled]{opacity:.4;cursor:not-allowed}
+  .bz .cz-pill[disabled]:hover{border-color:var(--line)}
+  .bz .cz-pill.has-ph{display:inline-flex;align-items:center;gap:8px;padding:5px 14px 5px 5px;text-align:left}
+  .bz-ph{width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;background:var(--pri-soft)}
+  .bz .cz-pill.sel .bz-ph{box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+  .bd-ph{display:flex;padding-left:10px}
+  .bd-ph img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--card);margin-left:-10px;background:var(--pri-soft)}
+  .bz .cz-pills .cz-pill{min-height:44px}
+  .bz-sub{font-size:12.5px;font-weight:800;color:var(--pri-d);margin:12px 0 7px}
+  .bz-mini{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .bz-mini > span{font-size:12px;font-weight:800;color:var(--ink-dim);min-width:34px}
+  .bz-mini .cz-pill{padding:6px 11px;font-size:12px;border-width:1.5px}
+  .bz .bz-drink{margin-top:2px;padding:12px 14px;border-radius:22px;background:var(--field)}
 </style>
 </head>
 <body>
@@ -2042,7 +2081,7 @@ const CATEGORIES = [
       if(it.hasSize && it._pl0 != null) it.priceLarge = it._pl0 + add;
       refreshItemPrice(it);
     });
-    cartLines.forEach(l => { l.unitPrice += add - (l.premAdd || 0); l.premAdd = add; });
+    cartLines.forEach(l => { if(l.bundle) return; l.unitPrice += add - (l.premAdd || 0); l.premAdd = add; });
     premApplied = add;
   }
 
@@ -2300,6 +2339,10 @@ const CATEGORIES = [
   }
 
   function czLineLabel(l){
+    if(l.bundle){
+      const pb = window.__bundleLineProblem ? window.__bundleLineProblem(l) : "";
+      return l.bundleDesc + (l.note ? ", Catatan: " + l.note : "") + (pb ? " \u26a0 " + pb : "");
+    }
     const parts = [];
     if(l.size) parts.push(l.size);
     if(l.suhu === "Hot") parts.push("Hot");
@@ -2324,7 +2367,7 @@ const CATEGORIES = [
 
     const lines = cartLines.map(l => {
       const sub = l.unitPrice * l.qty;
-      subtotal += sub; count += l.qty;
+      subtotal += sub; count += l.qty * (l.items || 1);
       const label = czLineLabel(l);
       const asliLine = "";
       return `<div class="line">
@@ -2355,7 +2398,7 @@ const CATEGORIES = [
     const eb = e.target.closest("[data-edit-line]");
     if(eb){
       const ln = cartLines.find(l => l.lineId === eb.dataset.editLine);
-      if(ln) openCustomizeModal(ln.itemId, ln);
+      if(ln){ if(ln.bundle) window.__bundleEdit(ln); else openCustomizeModal(ln.itemId, ln); }
       return;
     }
     const btn = e.target.closest("[data-remove-line]");
@@ -2388,7 +2431,9 @@ const CATEGORIES = [
   function orderPrecheck(){
     if(window.__siteClosed) return false;
     if(cartLines.length === 0) return false;
-    if(cartLines.reduce((n, l) => n + l.qty, 0) < MIN_ITEMS){
+    const bp = window.__bundleProblem ? window.__bundleProblem() : "";
+    if(bp){ window.__bundleWarn(bp); return false; }
+    if(cartN() < MIN_ITEMS){
       document.getElementById("minNote").classList.add("open");
       return false;
     }
@@ -2404,7 +2449,7 @@ const CATEGORIES = [
   }
   // Tanda tangan pesanan: kalau isi pesanan berubah setelah dikonfirmasi, konfirmasi diminta lagi.
   function orderSig(){
-    return JSON.stringify([cartLines.map(l => [l.lineId, l.name, l.size, l.suhu, l.sweetness, l.ice, l.whip, l.milk, l.bean, l.addons, l.note, l.qty, l.unitPrice]), kantong, totalEl.textContent, document.getElementById("storeAddr").value]);
+    return JSON.stringify([cartLines.map(l => [l.lineId, l.name, l.size, l.suhu, l.sweetness, l.ice, l.whip, l.milk, l.bean, l.addons, l.note, l.qty, l.unitPrice, l.bundleDesc]), kantong, totalEl.textContent, document.getElementById("storeAddr").value]);
   }
   function openOrderConfirm(onOk, okLabel){
     const ov = document.getElementById("orderConfirm");
@@ -3606,7 +3651,7 @@ const CATEGORIES = [
 
     // ---- bar keranjang + sheet keranjang ----
     function updateCartBar(){
-      const n = cartLines.reduce((a, l) => a + l.qty, 0);
+      const n = cartN();
       $("cbCount").textContent = n;
       $("cbItems").textContent = n + " item";
       $("cbTotal").textContent = totalEl.textContent;
@@ -6111,6 +6156,318 @@ function qrisDynamic(amount){
     document.addEventListener("visibilitychange", () => { if(!document.hidden) load(); });
   })();
 
+
+  // ==========================================================================================
+  //  BUNDLE  (tab "Bundle" di atas daftar menu)
+  //  CARA UBAH: edit daftar BUNDLES di bawah ini.
+  //  - harga: harga paket (sudah termasuk diskon + fee). Kalau ada tier, tiap tier punya harga sendiri.
+  //  - premium: true = boleh di outlet premium dengan tambahan BUNDLE_PREMIUM_ADD. false = khusus outlet reguler.
+  //  - slots: tiap slot = satu kelompok pilihan. n = jumlah yang dipilih, sama: true = boleh pilih menu yang sama.
+  //  - opsi: nama menu HARUS sama persis dengan nama di daftar menu. "Nama|Large" = paksa ukuran Large.
+  //          Paket makanan ditulis "Makanan A + Makanan B" (dicek stoknya dua-duanya).
+  // ==========================================================================================
+  const BUNDLE_PREMIUM_ADD = 3000;
+  const BUNDLE_MINUM_LARGE = ["Caramel Latte", "Vanilla Latte", "Hazelnut Latte", "Oreo Shake", "Avocado Milk", "Kopi Kenangan Mantan Frappe"];
+  const BUNDLES = [
+    { id: "anti-laper", nama: "Bundle Anti Laper", isi: "1 minuman Large + 1 makanan", harga: 35500, premium: false,
+      slots: [
+        { judul: "Pilih 1 minuman Large", jenis: "minum", size: "Large", opsi: BUNDLE_MINUM_LARGE },
+        { judul: "Pilih 1 makanan", jenis: "makan", opsi: ["Spaghetti Tuna Aglio Olio", "Pasta Mentai", "Thai Chicken Spaghetti", "Gochu Macaroni Chicken", "Rose Spaghetti Sausage", "Sandwich Smoked Beef"] },
+      ] },
+    { id: "kenyang", nama: "Bundle Kenyang", isi: "1 minuman Large + 1 makanan", premium: true,
+      tiers: [
+        { nama: "Tier 1", harga: 31500, slots: [
+          { judul: "Pilih 1 minuman Large", jenis: "minum", size: "Large", opsi: BUNDLE_MINUM_LARGE },
+          { judul: "Makanan", jenis: "makan", opsi: ["Butter Croissant"] } ] },
+        { nama: "Tier 2", harga: 32500, slots: [
+          { judul: "Pilih 1 minuman Large", jenis: "minum", size: "Large", opsi: BUNDLE_MINUM_LARGE },
+          { judul: "Pilih 1 makanan", jenis: "makan", opsi: ["Bambang Choco Cheese", "Friend Chip Cookies"] } ] },
+        { nama: "Tier 3", harga: 33500, slots: [
+          { judul: "Pilih 1 minuman Large", jenis: "minum", size: "Large", opsi: BUNDLE_MINUM_LARGE },
+          { judul: "Pilih 1 makanan", jenis: "makan", opsi: ["Chocolate Croissant", "Adam Ayam Toast", "Wahyu Sapi Toast"] } ] },
+      ] },
+    { id: "ngopi-berdua", nama: "Bundle Ngopi Berdua", isi: "2 minuman Reguler dari tier yang sama", premium: true,
+      tiers: [
+        { nama: "Tier 1", harga: 31000, slots: [ { judul: "Pilih 2 minuman Reguler", jenis: "minum", n: 2,
+          opsi: ["Butterscotch Sea Salt Latte", "Matcha Latte", "Oatside Latte", "Oatside Matcha Latte", "Vanilla Kenangan Frappe"] } ] },
+        { nama: "Tier 2", harga: 32000, slots: [ { judul: "Pilih 2 minuman Reguler", jenis: "minum", n: 2,
+          opsi: ["Caramel Latte", "Vanilla Latte", "Hazelnut Latte", "Matcha Espresso", "Oreo Shake", "Dutch Chocolate"] } ] },
+        { nama: "Tier 3", harga: 34000, slots: [ { judul: "Pilih 2 minuman Reguler", jenis: "minum", n: 2,
+          opsi: ["Avocado Coffee", "Caramel Macchiato", "Duo Shot Iced Shaken", "Mocha Latte", "Avocado Caramel", "Caramel Dutch Choco", "Hazelnut Dutch Choco"] } ] },
+      ] },
+    { id: "triple-sip", nama: "Bundle Triple Sip", isi: "3 minuman Reguler", harga: 35500, premium: false,
+      slots: [ { judul: "Pilih 3 minuman", jenis: "minum", n: 3, sama: true,
+        opsi: ["Americano", "Lemon Black Tea", "Kopi Kenangan Mantan", "Choco Caramel", "Spanish Latte", "Pistachio Aren Latte", "OG Thai Tea", "Fresh Lemonade|Large"] } ] },
+    { id: "komplit", nama: "Bundle Komplit", isi: "2 minuman Reguler + 1 makanan", premium: false,
+      tiers: [
+        { nama: "Tier 1", harga: 35000, slots: [
+          { judul: "Pilih 2 minuman Reguler", jenis: "minum", n: 2, opsi: ["Kopi Kenangan Mantan", "Choco Caramel", "Spanish Latte", "Pistachio Aren Latte", "OG Thai Tea"] },
+          { judul: "Pilih 1 makanan", jenis: "makan", opsi: ["Sugar Donut", "Salt Bread Original", "Saltbread Choco Butter", "Butter Croissant", "Bambang Choco Cheese", "Friend Chip Cookies"] } ] },
+        { nama: "Tier 2", harga: 37000, slots: [
+          { judul: "Pilih 2 minuman Reguler", jenis: "minum", n: 2, opsi: ["Butterscotch Aren Latte", "Raspberry Hibiscus", "OG Aren Speculoos Latte", "Kopi Susu Black Aren"] },
+          { judul: "Pilih 1 makanan", jenis: "makan", opsi: ["Sugar Donut", "Salt Bread Original", "Saltbread Choco Butter"] } ] },
+      ] },
+    { id: "ngemil-berdua", nama: "Bundle Ngemil Berdua", isi: "2 minuman Reguler + 1 paket makanan", harga: 40000, premium: false,
+      slots: [
+        { judul: "Pilih 2 minuman Reguler", jenis: "minum", n: 2, sama: true, opsi: ["Americano", "Lemon Black Tea", "Kopi Kenangan Mantan", "Choco Caramel"] },
+        { judul: "Pilih 1 paket makanan", jenis: "makan", opsi: ["Roti Coklat Klasik + Sugar Donut", "Roti Coklat Klasik + Salt Bread Original", "Roti Coklat Klasik + Saltbread Choco Butter", "Roti Susu Manis + Sugar Donut"] },
+      ] },
+  ];
+  // ==================== selesai, di bawah ini jangan diubah ====================
+  function cartN(){ return cartLines.reduce((n, l) => n + l.qty * (l.items || 1), 0); }
+  (function(){
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const byName = n => ALL.find(x => x.name === n);
+    const itemOk = n => { const it = byName(n); return !!it && !it.soldOut && !it.hidden; };
+    // Foto produk: dari API outlet (kalau ada), cadangannya foto lokal.
+    const photo = n => { const it = byName(n); return (it && it.apiImg) || (typeof IMGMAP !== "undefined" && IMGMAP[n]) || ""; };
+    const imgTag = (n, cls) => {
+      const it = byName(n), a = (it && it.apiImg) || "", l = (typeof IMGMAP !== "undefined" && IMGMAP[n]) || "", u = a || l;
+      if(!u) return "";
+      return '<img class="' + cls + '" src="' + esc(u) + '"' + (a && l ? ' data-f="' + esc(l) + '"' : "") + ' alt="" loading="lazy" referrerpolicy="no-referrer" onerror="var f=this.getAttribute(\'data-f\');if(f){this.removeAttribute(\'data-f\');this.src=f}else{this.remove()}">';
+    };
+
+    BUNDLES.forEach(b => {
+      b.tiers = b.tiers || [{ nama: "", harga: b.harga, slots: b.slots }];
+      b.tiers.forEach(t => t.slots.forEach(s => {
+        s.n = s.n || 1;
+        s.opts = s.opsi.map(raw => {
+          const p = raw.split("|"), nm = p[0];
+          return { raw, label: nm, size: s.jenis === "minum" ? (p[1] || s.size || "Reguler") : null, items: nm.split(" + ").map(x => x.trim()) };
+        });
+      }));
+    });
+
+    const optOk = o => o.items.every(itemOk);
+    const allowed = b => b.premium || !outletIsPrem();
+    const addFor = b => (b.premium && outletIsPrem()) ? BUNDLE_PREMIUM_ADD : 0;
+    const tierOk = t => t.slots.every(s => {
+      const k = s.opts.filter(optOk).length;
+      return (s.sama || s.n === 1) ? k >= 1 : k >= s.n;
+    });
+    const bundleOk = b => allowed(b) && b.tiers.some(tierOk);
+
+    // ---------- tab ----------
+    const nav = document.querySelector("nav.catnav");
+    const tabs = document.createElement("div");
+    tabs.className = "tabs"; tabs.id = "tabsBar";
+    tabs.innerHTML = '<button type="button" class="on" data-tab="menu">Menu</button><button type="button" data-tab="bundle">Bundle</button>';
+    nav.insertBefore(tabs, nav.firstChild);
+    const root = document.createElement("div");
+    root.id = "bundleRoot";
+    $("menuRoot").parentNode.appendChild(root);
+    function setTab(t){
+      document.body.classList.toggle("tab-bundle", t === "bundle");
+      tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+      if(t === "bundle") renderCards();
+    }
+    tabs.addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if(b) setTab(b.dataset.tab); });
+
+    // ---------- kartu bundle ----------
+    function renderCards(){
+      const prem = outletIsPrem();
+      let h = '<div class="bd-intro"><b>Bundle Hemat</b>Pilih paketnya, lalu pilih isinya sendiri. Harga paket tetap dan sudah termasuk diskon + fee.</div><div class="bd-list">';
+      BUNDLES.forEach(b => {
+        const ok = bundleOk(b), add = addFor(b);
+        const harga = b.tiers.map(t => t.harga + add), min = Math.min(...harga);
+        const tag = b.premium
+          ? '<span class="bd-tag ok">Outlet premium: +' + rupiah(BUNDLE_PREMIUM_ADD) + '</span>'
+          : '<span class="bd-tag">Khusus outlet reguler</span>';
+        let tiersHtml = "";
+        if(b.tiers.length > 1){
+          tiersHtml = '<div class="bd-tiers">' + b.tiers.map(t => '<span>' + esc(t.nama) + '<b>' + rupiah(t.harga + add) + '</b></span>').join("") + '</div>';
+        }
+        const pn = [];
+        b.tiers.forEach(t => t.slots.forEach(s => s.opts.filter(optOk).slice(0, 2).forEach(o => o.items.forEach(n => { if(!pn.includes(n)) pn.push(n); }))));
+        const phHtml = pn.slice(0, 6).map(n => imgTag(n, "")).join("");
+        let btn;
+        if(!allowed(b)) btn = '<button type="button" class="bd-btn" disabled>Khusus outlet reguler</button>';
+        else if(!ok) btn = '<button type="button" class="bd-btn" disabled>Sedang tidak tersedia</button>';
+        else btn = '<button type="button" class="bd-btn" data-bd="' + b.id + '">Pilih isi bundle</button>';
+        h += '<div class="bd-card' + (ok ? "" : " off") + '"><div class="bd-top"><div><div class="bd-name">' + esc(b.nama) + '</div><div class="bd-isi">' + esc(b.isi) + '</div></div>'
+          + '<div class="bd-price">' + (b.tiers.length > 1 ? '<small>mulai</small>' : '') + rupiah(min) + '</div></div>'
+          + (phHtml ? '<div class="bd-ph">' + phHtml + '</div>' : '') + tiersHtml + tag + btn + '</div>';
+      });
+      root.innerHTML = h + '</div>';
+    }
+    root.addEventListener("click", e => {
+      const btn = e.target.closest("[data-bd]");
+      if(!btn) return;
+      if(typeof gateState !== "undefined" && gateState !== "ready"){ $("outletCard").click(); return; }
+      openBundle(BUNDLES.find(x => x.id === btn.dataset.bd), null);
+    });
+
+    // ---------- modal pilihan isi ----------
+    let bz = null;
+    const keyOf = (si, k) => si + "." + k;
+    function firstOkTier(b){ const i = b.tiers.findIndex(tierOk); return i < 0 ? 0 : i; }
+    function getPick(key, s){ return bz.picks[key] || (s.opts.length === 1 ? s.opts[0].raw : null); }
+    function openBundle(b, line){
+      if(!b) return;
+      if(line && line.bundleSel){
+        const sel = line.bundleSel;
+        bz = { b, ti: sel.ti, picks: Object.assign({}, sel.picks), sw: Object.assign({}, sel.sw), ic: Object.assign({}, sel.ic), note: line.note || "", qty: line.qty, editId: line.lineId };
+      } else {
+        bz = { b, ti: firstOkTier(b), picks: {}, sw: {}, ic: {}, note: "", qty: 1, editId: null };
+      }
+      customizeBox.classList.add("bz");
+      customizeOverlay.classList.add("open");
+      renderModal();
+    }
+    window.__bundleEdit = l => openBundle(BUNDLES.find(x => x.id === l.bundleId), l);
+    function closeBundle(){ customizeOverlay.classList.remove("open"); customizeBox.classList.remove("bz"); bz = null; }
+
+    function missing(){
+      const t = bz.b.tiers[bz.ti], out = [];
+      t.slots.forEach((s, si) => {
+        for(let k = 0; k < s.n; k++){
+          const cur = getPick(keyOf(si, k), s), o = s.opts.find(x => x.raw === cur);
+          if(!o || !optOk(o)) out.push(s.n > 1 ? (s.jenis === "minum" ? "Minuman " : "Makanan ") + (k + 1) : s.judul.replace(/^Pilih \d+ /, ""));
+        }
+      });
+      return out;
+    }
+
+    function renderModal(){
+      const { b, ti } = bz, t = b.tiers[ti], add = addFor(b), unit = t.harga + add;
+      const keep = customizeBox.scrollTop;
+      let h = '<div class="cz-head"><div><div class="cz-head-name">' + esc(b.nama) + '</div><div class="cz-head-price">' + esc(b.isi) + '</div></div><button class="cz-close" id="bzClose">\u2715</button></div><div class="cz-body">';
+      if(b.tiers.length > 1){
+        h += '<div class="cz-section"><div class="cz-section-title">Pilih tier</div><div class="cz-pills">'
+          + b.tiers.map((x, i) => '<button class="cz-pill ' + (i === ti ? "sel" : "") + '" data-bz-tier="' + i + '"' + (tierOk(x) ? "" : " disabled") + '>' + esc(x.nama) + ' <small>' + rupiah(x.harga + add) + '</small></button>').join("")
+          + '</div></div>';
+      }
+      t.slots.forEach((s, si) => {
+        h += '<div class="cz-section"><div class="cz-section-title">' + esc(s.judul) + '</div>';
+        for(let k = 0; k < s.n; k++){
+          const key = keyOf(si, k), cur = getPick(key, s);
+          const others = [];
+          for(let j = 0; j < s.n; j++) if(j !== k){ const v = getPick(keyOf(si, j), s); if(v) others.push(v); }
+          if(s.n > 1) h += '<div class="bz-sub">' + (s.jenis === "minum" ? "Minuman " : "Makanan ") + (k + 1) + '</div>';
+          const drinkWrap = s.jenis === "minum" && cur;
+          if(drinkWrap) h += '<div class="bz-drink">';
+          h += '<div class="cz-pills">' + s.opts.map(o => {
+            const ok = optOk(o), dup = !s.sama && s.n > 1 && others.includes(o.raw);
+            const dis = (!ok || dup) && cur !== o.raw;
+            const sz = o.size && o.size !== (s.size || "Reguler") ? ' <small>' + o.size + '</small>' : "";
+            const ph = o.items.map(n => imgTag(n, "bz-ph")).join("");
+            return '<button class="cz-pill ' + (ph ? "has-ph " : "") + (cur === o.raw ? "sel" : "") + '" data-bz-pick="' + key + '" data-v="' + esc(o.raw) + '"' + (dis ? " disabled" : "") + '>' + ph + '<span>' + esc(o.label) + sz + (!ok ? ' <small>habis</small>' : '') + '</span></button>';
+          }).join("") + '</div>';
+          if(drinkWrap){
+            const sw = bz.sw[key] || SWEETNESS_OPTIONS[0], ic = bz.ic[key] || ICE_OPTIONS[0];
+            h += '<div class="bz-mini"><span>Gula</span>' + SWEETNESS_OPTIONS.map(v => '<button class="cz-pill ' + (sw === v ? "sel" : "") + '" data-bz-sw="' + key + '" data-v="' + v + '">' + v + '</button>').join("") + '</div>';
+            h += '<div class="bz-mini"><span>Es</span>' + ICE_OPTIONS.map(v => '<button class="cz-pill ' + (ic === v ? "sel" : "") + '" data-bz-ic="' + key + '" data-v="' + v + '">' + v + '</button>').join("") + '</div>';
+            h += '</div>';
+          }
+        }
+        h += '</div>';
+      });
+      h += '<div class="cz-section"><div class="cz-section-title">Catatan <small>(opsional)</small></div><textarea class="cz-note" id="bzNote" placeholder="Contoh: pesanan hot, kurangi manis, dll">' + esc(bz.note) + '</textarea></div>';
+      h += '<div class="cz-qty-row"><div class="cz-section-title" style="margin-bottom:0">Jumlah bundle</div><div class="cz-qty-stepper"><button id="bzMinus">\u2013</button><span class="cz-qty-val">' + bz.qty + '</span><button id="bzPlus">+</button></div></div>';
+      const miss = missing();
+      if(miss.length) h += '<div class="cz-info-note">Lengkapi dulu: ' + esc(miss.join(", ")) + '</div>';
+      h += '</div><div class="cz-footer"><span class="cz-total">' + rupiah(unit * bz.qty) + '</span><button class="cz-add-btn" id="bzAdd"' + (miss.length ? " disabled" : "") + '>' + (bz.editId ? "Simpan Perubahan" : "Tambah ke Keranjang") + '</button></div>';
+      customizeBox.innerHTML = h;
+      customizeBox.scrollTop = keep;
+
+      $("bzClose").addEventListener("click", closeBundle);
+      customizeBox.querySelectorAll("[data-bz-tier]").forEach(el => el.addEventListener("click", () => {
+        const i = +el.dataset.bzTier; if(i === bz.ti) return;
+        bz.ti = i; bz.picks = {}; bz.sw = {}; bz.ic = {}; renderModal();
+      }));
+      customizeBox.querySelectorAll("[data-bz-pick]").forEach(el => el.addEventListener("click", () => { bz.picks[el.dataset.bzPick] = el.dataset.v; renderModal(); }));
+      customizeBox.querySelectorAll("[data-bz-sw]").forEach(el => el.addEventListener("click", () => { bz.sw[el.dataset.bzSw] = el.dataset.v; renderModal(); }));
+      customizeBox.querySelectorAll("[data-bz-ic]").forEach(el => el.addEventListener("click", () => { bz.ic[el.dataset.bzIc] = el.dataset.v; renderModal(); }));
+      $("bzNote").addEventListener("input", e => { bz.note = e.target.value; });
+      $("bzMinus").addEventListener("click", () => { if(bz.qty > 1){ bz.qty--; renderModal(); } });
+      $("bzPlus").addEventListener("click", () => { bz.qty++; renderModal(); });
+      $("bzAdd").addEventListener("click", addToCart);
+    }
+
+    function addToCart(){
+      if(!bz || missing().length) return;
+      const { b, ti } = bz, t = b.tiers[ti];
+      const parts = [], names = []; let items = 0;
+      t.slots.forEach((s, si) => {
+        for(let k = 0; k < s.n; k++){
+          const key = keyOf(si, k), o = s.opts.find(x => x.raw === getPick(key, s));
+          items += o.items.length; o.items.forEach(n => names.push(n));
+          if(s.jenis === "minum"){
+            const sw = bz.sw[key] || SWEETNESS_OPTIONS[0], ic = bz.ic[key] || ICE_OPTIONS[0];
+            parts.push(o.label + " [" + o.size + ", " + sw + ", " + ic + "]");
+          } else parts.push(o.label);
+        }
+      });
+      if(!bz.editId) lineSeq++;
+      const line = {
+        lineId: bz.editId || ("L" + lineSeq), bundle: true, bundleId: b.id, itemId: null,
+        name: b.nama + (t.nama ? " " + t.nama : ""),
+        size: null, sweetness: null, ice: null, suhu: null, bean: null, whip: null, milk: null, addons: [],
+        note: (bz.note || "").trim(), qty: bz.qty, unitPrice: t.harga + addFor(b), base: t.harga, items,
+        bundleDesc: parts.join(" + "), bundleItems: names,
+        bundleSel: { ti, picks: Object.assign({}, bz.picks), sw: Object.assign({}, bz.sw), ic: Object.assign({}, bz.ic) },
+      };
+      // pilihan otomatis (slot satu opsi) ikut tersimpan
+      t.slots.forEach((s, si) => { for(let k = 0; k < s.n; k++){ const key = keyOf(si, k); line.bundleSel.picks[key] = getPick(key, s); } });
+      const at = bz.editId ? cartLines.findIndex(l => l.lineId === bz.editId) : -1;
+      if(at >= 0) cartLines[at] = line; else cartLines.push(line);
+      closeBundle();
+      updateItemBadges();
+      render();
+    }
+
+    // ---------- sinkron dengan outlet dan stok ----------
+    function lineProblem(l){
+      const b = BUNDLES.find(x => x.id === l.bundleId);
+      if(!b) return "";
+      if(!allowed(b)) return "khusus outlet reguler";
+      const bad = (l.bundleItems || []).filter(n => !itemOk(n));
+      return bad.length ? "tidak tersedia di outlet ini: " + bad.join(", ") : "";
+    }
+    window.__bundleLineProblem = lineProblem;
+    window.__bundleProblem = () => {
+      for(const l of cartLines){
+        if(!l.bundle) continue;
+        const p = lineProblem(l);
+        if(p) return l.name + " " + p;
+      }
+      return "";
+    };
+    let busy = false;
+    function refresh(forceRender){
+      if(busy) return;
+      busy = true;
+      try{
+        let changed = false;
+        cartLines.forEach(l => {
+          if(!l.bundle) return;
+          const b = BUNDLES.find(x => x.id === l.bundleId);
+          const u = b ? l.base + addFor(b) : l.unitPrice;
+          if(u !== l.unitPrice){ l.unitPrice = u; changed = true; }
+        });
+        if(document.body.classList.contains("tab-bundle")) renderCards();
+        if(changed || forceRender) render();
+      } finally { busy = false; }
+    }
+    const _usn = updateStockNote;
+    updateStockNote = function(){ _usn.apply(this, arguments); refresh(false); };
+    const _upn = updatePremOutletNote;
+    updatePremOutletNote = function(){ _upn.apply(this, arguments); refresh(true); };
+    const _ccm = closeCustomizeModal;
+    closeCustomizeModal = function(){ customizeBox.classList.remove("bz"); _ccm(); };
+
+    // ---------- pemberitahuan sebelum order ----------
+    const nOv = document.createElement("div");
+    nOv.className = "modal-overlay"; nOv.id = "bundleNote";
+    nOv.setAttribute("role", "alertdialog"); nOv.setAttribute("aria-modal", "true");
+    nOv.innerHTML = '<div class="modal"><h3>Bundle belum bisa diproses</h3><p class="combo-msg" id="bundleNoteMsg"></p><button class="btn-primary" type="button" data-close>Oke, aku cek dulu</button></div>';
+    document.body.appendChild(nOv);
+    nOv.addEventListener("click", e => { if(e.target === nOv || e.target.closest("[data-close]")) nOv.classList.remove("open"); });
+    window.__bundleWarn = msg => { $("bundleNoteMsg").textContent = msg + ". Hapus bundle ini dari pesanan atau ganti outlet, kemudian coba lagi."; nOv.classList.add("open"); };
+
+    renderCards();
+  })();
 
   // ==========================================================================================
   //  CARA ORDER  (popup "Selamat datang! Baca dulu ya" + tombol "Cara order")
