@@ -30,6 +30,19 @@
   .msg.ok{color:var(--ok)} .msg.err{color:var(--bad)}
   .pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:12.5px;font-weight:800}
   .pill.buka{background:#e9f8f0;color:var(--ok)} .pill.tutup{background:#ffe9ef;color:var(--bad)}
+  .ord-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .ord-badge{display:inline-block;min-width:22px;padding:2px 8px;border-radius:999px;background:var(--pink2);color:#fff;font-size:12px;font-weight:800;text-align:center;margin-left:6px}
+  .ord{border:1.5px solid var(--line);border-radius:16px;padding:12px;margin-top:10px;background:#fff7fa}
+  .ord.baru{border-color:var(--pink);background:#fff0f6}
+  .ord.selesai{opacity:.6}
+  .ord-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .ord-n{font-weight:800;font-size:15px;word-break:break-word}
+  .ord-t{font-weight:800;color:var(--pink2);white-space:nowrap}
+  .ord-m{font-size:12.5px;color:var(--dim);font-weight:700;margin-top:2px}
+  .ord pre{margin-top:8px;padding:10px;border-radius:12px;background:#fff;border:1px dashed var(--line);font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+  .ord-b{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .ord-b button{flex:1;min-width:84px;padding:9px 6px;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:800;font-size:13px}
+  .ord-b button.pri{background:var(--pink2);border-color:var(--pink2);color:#fff}
   [hidden]{display:none!important}
   .hint{font-size:12.5px;color:var(--dim);font-weight:600;margin-top:6px;line-height:1.45}
 </style>
@@ -37,7 +50,7 @@
 <body>
 <div class="wrap">
   <h1>Admin Jasa Order Bluckeys</h1>
-  <p class="sub">Atur buka/tutup website dan pengumuman.</p>
+  <p class="sub">Lihat orderan masuk, atur buka/tutup website, pengumuman, dan isi popup Cara order.</p>
 
   <div class="card" id="loginCard">
     <label for="pw" style="margin-top:0">Kata sandi admin</label>
@@ -47,6 +60,15 @@
   </div>
 
   <div id="panel" hidden>
+    <div class="card" id="ordCard">
+      <div class="ord-top"><b>Orderan masuk<span class="ord-badge" id="ordBadge" hidden>0</span></b>
+        <button type="button" class="btn ghost" id="ordRefresh" style="width:auto;margin:0;padding:8px 14px;font-size:13px">Muat ulang</button></div>
+      <p class="hint">Muncul otomatis saat customer membuka QRIS. Ini belum tentu sudah bayar, jadi cek mutasi DANA dulu sebelum memproses. Daftar diperbarui tiap 20 detik dan tiap orderan terhapus sendiri setelah 7 hari.</p>
+      <div id="ordList"></div>
+      <div class="msg" id="ordMsg"></div>
+      <button class="btn ghost" id="ordClear" type="button">Kosongkan semua orderan</button>
+    </div>
+
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <b>Status website saat ini</b><span class="pill tutup" id="nowPill">-</span>
@@ -72,7 +94,16 @@
       <button class="btn ghost" id="annClear" type="button">Kosongkan pengumuman</button>
     </div>
 
-    <button class="btn" id="saveBtn" type="button">Simpan</button>
+    <div class="card" id="cfgCard">
+      <b>Isi popup "Cara order"</b>
+      <p class="hint">Satu aturan per baris (maksimal 12 baris). Kosongkan lalu simpan untuk kembali ke tulisan bawaan. Perubahan tampil di website maksimal 30 detik setelah disimpan.</p>
+      <textarea id="cAturan" maxlength="900" style="min-height:150px" placeholder="Harga sudah termasuk diskon 50% Kopi Kenangan + fee.&#10;Minimal Pembelian 2 item.&#10;Sentuh logo petir di samping kolom cari untuk menempel list orderan kamu, tidak perlu pilih item satu per satu."></textarea>
+      <button class="btn ghost" id="cfgDefault" type="button">Isi dengan tulisan bawaan (untuk diedit)</button>
+      <button class="btn" id="cfgSave" type="button">Simpan Cara order</button>
+      <div class="msg" id="cfgMsg"></div>
+    </div>
+
+    <button class="btn" id="saveBtn" type="button">Simpan status dan pengumuman</button>
     <div class="msg" id="saveMsg"></div>
     <button class="btn ghost" id="resetBtn" type="button">Reset ke bawaan (tutup)</button>
     <button class="btn ghost" id="logoutBtn" type="button">Keluar</button>
@@ -112,7 +143,7 @@
     try{
       const j = await call({ aksi: "baca" });
       try{ sessionStorage.setItem("bj-admin", pw); }catch(_){}
-      $("loginCard").hidden = true; $("panel").hidden = false; fill(j.data, j.dariRedis);
+      $("loginCard").hidden = true; $("panel").hidden = false; fill(j.data, j.dariRedis); bacaCfg(); mulaiOrd();
     }catch(e){
       pw = ""; try{ sessionStorage.removeItem("bj-admin"); }catch(_){}
       $("loginCard").hidden = false; $("panel").hidden = true;
@@ -140,6 +171,80 @@
       m.className = "msg ok"; m.textContent = "Tersimpan. Website ikut berubah dalam maksimal 30 detik.";
     }catch(e){ m.className = "msg err"; m.textContent = e.message; }
     b.disabled = false;
+  });
+
+  const BAWAAN = "Harga sudah termasuk diskon 50% Kopi Kenangan + fee.\nMinimal Pembelian 2 item.\nSentuh logo petir di samping kolom cari untuk menempel list orderan kamu, tidak perlu pilih item satu per satu.";
+  function fillCfg(c){ $("cAturan").value = (c && c.aturan) || ""; }
+  async function bacaCfg(){ try{ const j = await call({ aksi: "bacaConfig" }); fillCfg(j.config); }catch(_){} }
+  $("cfgDefault").addEventListener("click", () => { $("cAturan").value = BAWAAN; });
+  $("cfgSave").addEventListener("click", async () => {
+    const m = $("cfgMsg"), b = $("cfgSave");
+    b.disabled = true; m.className = "msg"; m.textContent = "Menyimpan...";
+    try{
+      const txt = $("cAturan").value;
+      const j = await call({ aksi: txt.trim() ? "simpanConfig" : "resetConfig", config: { aturan: txt } });
+      fillCfg(j.config); m.className = "msg ok";
+      m.textContent = txt.trim() ? "Tersimpan. Website ikut berubah dalam maksimal 30 detik." : "Dikosongkan. Website kembali memakai tulisan bawaan.";
+    }catch(e){ m.className = "msg err"; m.textContent = e.message; }
+    b.disabled = false;
+  });
+
+  // ---------- ORDERAN MASUK ----------
+  let ordTimer = null, ordAda = {};
+  const jam = ts => { try{ return new Date(ts).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); }catch(_){ return ""; } };
+  const rp = n => "Rp" + Number(n || 0).toLocaleString("id-ID");
+  async function ordCall(body){
+    const r = await fetch("api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ password: pw }, body)) });
+    let j = {}; try{ j = await r.json(); }catch(_){}
+    if(!r.ok) throw new Error(j.error || "Gagal (" + r.status + ")");
+    return j;
+  }
+  async function salin(t){
+    try{ await navigator.clipboard.writeText(t); return true; }catch(_){
+      try{ const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; }catch(e){ return false; }
+    }
+  }
+  function gambarOrd(data){
+    const box = $("ordList"); box.textContent = "";
+    const baru = data.filter(o => o.status !== "selesai").length;
+    const bd = $("ordBadge"); bd.hidden = !baru; bd.textContent = baru;
+    if(!data.length){ const p = document.createElement("p"); p.className = "hint"; p.textContent = "Belum ada orderan masuk."; box.appendChild(p); return; }
+    data.forEach(o => {
+      const d = document.createElement("div"); d.className = "ord " + (o.status === "selesai" ? "selesai" : "baru");
+      const h = document.createElement("div"); h.className = "ord-h";
+      const n = document.createElement("span"); n.className = "ord-n"; n.textContent = o.nama || "(tanpa nama)";
+      const t = document.createElement("span"); t.className = "ord-t"; t.textContent = rp(o.total);
+      h.appendChild(n); h.appendChild(t);
+      const m = document.createElement("div"); m.className = "ord-m"; m.textContent = jam(o.ts) + (o.metode ? " · " + o.metode : "") + (o.status === "selesai" ? " · selesai" : "");
+      const pre = document.createElement("pre"); pre.textContent = String(o.text || "").replace(/```/g, "");
+      const b = document.createElement("div"); b.className = "ord-b";
+      const bs = document.createElement("button"); bs.type = "button"; bs.className = "pri"; bs.textContent = "Salin";
+      bs.addEventListener("click", async () => { const ok = await salin(o.text || ""); bs.textContent = ok ? "Tersalin" : "Gagal salin"; setTimeout(() => bs.textContent = "Salin", 1500); });
+      const bt = document.createElement("button"); bt.type = "button"; bt.textContent = o.status === "selesai" ? "Buka lagi" : "Tandai selesai";
+      bt.addEventListener("click", async () => { bt.disabled = true; try{ await ordCall({ aksi: "tandai", id: o.id, status: o.status === "selesai" ? "baru" : "selesai" }); }catch(e){ $("ordMsg").className = "msg err"; $("ordMsg").textContent = e.message; } muatOrd(); });
+      const bh = document.createElement("button"); bh.type = "button"; bh.textContent = "Hapus";
+      bh.addEventListener("click", async () => { if(!confirm("Hapus orderan ini dari daftar?")) return; bh.disabled = true; try{ await ordCall({ aksi: "hapus", id: o.id }); }catch(e){ $("ordMsg").className = "msg err"; $("ordMsg").textContent = e.message; } muatOrd(); });
+      b.appendChild(bs); b.appendChild(bt); b.appendChild(bh);
+      d.appendChild(h); d.appendChild(m); d.appendChild(pre); d.appendChild(b);
+      box.appendChild(d);
+    });
+  }
+  async function muatOrd(){
+    if(!pw) return;
+    try{
+      const j = await ordCall({ aksi: "daftar" });
+      $("ordMsg").className = "msg"; $("ordMsg").textContent = "";
+      const sdhAda = Object.keys(ordAda).length > 0, baruMasuk = j.data.filter(o => !ordAda[o.id]);
+      j.data.forEach(o => { ordAda[o.id] = 1; });
+      gambarOrd(j.data);
+      if(sdhAda && baruMasuk.length){ try{ document.title = "(" + baruMasuk.length + " baru) Admin Bluckeys"; }catch(_){} }
+    }catch(e){ $("ordMsg").className = "msg err"; $("ordMsg").textContent = e.message; }
+  }
+  function mulaiOrd(){ muatOrd(); if(ordTimer) clearInterval(ordTimer); ordTimer = setInterval(() => { if(!document.hidden) muatOrd(); }, 20000); }
+  $("ordRefresh").addEventListener("click", () => { document.title = "Admin Bluckeys"; muatOrd(); });
+  $("ordClear").addEventListener("click", async () => {
+    if(!confirm("Hapus SEMUA orderan di daftar? Tidak bisa dibatalkan.")) return;
+    try{ await ordCall({ aksi: "kosongkan" }); ordAda = {}; muatOrd(); }catch(e){ $("ordMsg").className = "msg err"; $("ordMsg").textContent = e.message; }
   });
   if(pw) masuk(true);
 })();

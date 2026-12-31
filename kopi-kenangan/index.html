@@ -606,6 +606,16 @@
   .qris-img svg{display:block;width:100%;height:auto}
   .qris-amt{font-family:var(--font-h);font-size:28px;font-weight:600;color:var(--pri-d);margin:4px 0 8px}
   .qris-modal .combo-msg{font-size:13.5px;margin-top:6px}
+  .qris-copy{margin:10px 0 6px;padding:14px;border-radius:22px;background:var(--cardpink);text-align:left}
+  .qris-copy .btn-primary{width:100%;margin-top:8px}
+  .qris-copy .btn-primary.done{background:var(--ok-bg);color:var(--ok);box-shadow:none}
+  .qris-copy [hidden]{display:none !important}
+  .qris-step{font-weight:800;font-size:14px;color:var(--pri-d);margin:0}
+  .qris-pay{margin-top:10px}
+  .qris-lock{display:none;margin:6px 0 0;font-size:13px;font-weight:800;color:var(--warn)}
+  .qris-pay.locked .qris-lock{display:block}
+  .qris-pay.locked .qris-img,.qris-pay.locked .qris-amt{filter:blur(10px);pointer-events:none;user-select:none}
+  .qris-manual{width:100%;min-height:110px;margin-top:8px;padding:10px;border:2px solid var(--line);border-radius:14px;font:12px/1.4 monospace;background:var(--card);color:var(--ink);resize:vertical}
   .qris-close{display:block;width:100%;margin-top:8px}
 
   .qg-warn{margin-top:4px;font-size:12px;font-weight:700;color:var(--warn)}
@@ -887,11 +897,22 @@
 <div class="modal-overlay" id="qrisModal" role="dialog" aria-modal="true" aria-label="Bayar dengan QRIS">
   <div class="modal qris-modal">
     <h3>Bayar dengan QRIS</h3>
-    <p class="qris-store">BLUCKEYS STORE</p>
-    <div class="qris-img" id="qrisImg"></div>
-    <div class="qris-amt" id="qrisAmt">Rp0</div>
-    <p class="combo-msg">Nominal sudah terisi otomatis. Scan pakai DANA, GoPay, OVO, ShopeePay, atau m-banking apa pun. Kalau nominal di aplikasi tidak sama, ketik manual <b id="qrisAmt2">Rp0</b>.</p>
-    <p class="combo-msg">Setelah bayar, screenshot bukti pembayaran lalu kirim lewat WhatsApp bersama pesananmu. Pesanan tidak bisa diganti setelah transfer.</p>
+    <div class="qris-copy">
+      <p class="qris-step">Langkah 1. Salin pesananmu dulu</p>
+      <p class="combo-msg">Salin pesananmu sekarang, lalu tempel (paste) di chat WhatsApp admin setelah bayar bersama bukti pembayaran. QRIS baru terbuka setelah pesanan disalin.</p>
+      <button class="btn-primary" type="button" id="qrisCopy">Salin Pesanan</button>
+      <textarea class="qris-manual" id="qrisManual" readonly hidden></textarea>
+      <button class="btn-ghost qris-close" type="button" id="qrisManualOk" hidden>Sudah kusalin manual</button>
+    </div>
+    <div class="qris-pay locked" id="qrisPay">
+      <p class="qris-step">Langkah 2. Scan QRIS dan bayar</p>
+      <p class="qris-lock">Salin pesanan dulu untuk membuka QRIS.</p>
+      <p class="qris-store">BLUCKEYS STORE</p>
+      <div class="qris-img" id="qrisImg"></div>
+      <div class="qris-amt" id="qrisAmt">Rp0</div>
+      <p class="combo-msg">Nominal sudah terisi otomatis. Scan pakai DANA, GoPay, OVO, ShopeePay, atau m-banking apa pun. Kalau nominal di aplikasi tidak sama, ketik manual <b id="qrisAmt2">Rp0</b>.</p>
+      <p class="combo-msg">Setelah bayar, screenshot bukti pembayaran lalu kirim lewat WhatsApp bersama pesananmu. Pesanan tidak bisa diganti setelah transfer.</p>
+    </div>
     <button class="btn-primary" type="button" id="qrisWa">Lanjut kirim pesanan ke WhatsApp</button>
     <button class="btn-ghost qris-close" type="button" data-qris-close>Tutup</button>
   </div>
@@ -2495,12 +2516,7 @@ const CATEGORIES = [
     ov.classList.add("open");
   }
 
-  orderBtn.addEventListener("click", () => {
-    if(!orderPrecheck()) return;
-    if(window.__confirmedSig !== orderSig()){
-      openOrderConfirm(() => orderBtn.click(), "Ya, lanjut ke WhatsApp");
-      return;
-    }
+  function buildOrderMessage(){
     const cust      = document.getElementById("cust").value.trim() || "-";
     const method    = document.getElementById("method").value;
     const storeAddrInput = document.getElementById("storeAddr").value.trim();
@@ -2556,6 +2572,17 @@ const CATEGORIES = [
     if(window.__qrisOpened === total) inner += `Bayar  :  QRIS (bukti bayar dikirim di chat ini)` + br;
 
     const pesan = "```" + br + inner + "```";
+    return pesan;
+  }
+  window.buildOrderMessage = buildOrderMessage;
+
+  orderBtn.addEventListener("click", () => {
+    if(!orderPrecheck()) return;
+    if(window.__confirmedSig !== orderSig()){
+      openOrderConfirm(() => orderBtn.click(), "Ya, lanjut ke WhatsApp");
+      return;
+    }
+    const pesan = buildOrderMessage();
     const msg = encodeURIComponent(pesan);
     window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`, "_blank");
   });
@@ -6071,6 +6098,32 @@ function qrisDynamic(amount){
   new MutationObserver(sync).observe(totalEl2, { childList: true, characterData: true, subtree: true });
   sync();
   const close = () => modal.classList.remove("open");
+  const pay = document.getElementById("qrisPay"), copyBtn = document.getElementById("qrisCopy");
+  const man = document.getElementById("qrisManual"), manOk = document.getElementById("qrisManualOk");
+  const waBtn = document.getElementById("qrisWa");
+  function setLocked(v){
+    pay.classList.toggle("locked", v);
+    waBtn.disabled = v;
+    copyBtn.classList.toggle("done", !v);
+    copyBtn.textContent = v ? "Salin Pesanan" : "\u2713 Pesanan sudah disalin (tap untuk salin lagi)";
+  }
+  async function copyText(t){
+    try{ await navigator.clipboard.writeText(t); return true; }
+    catch(e){
+      try{
+        const ta = document.createElement("textarea");
+        ta.value = t; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0;top:0;left:0";
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+        const ok = document.execCommand("copy"); ta.remove(); return ok;
+      }catch(e2){ return false; }
+    }
+  }
+  copyBtn.addEventListener("click", async () => {
+    const t = window.buildOrderMessage();
+    if(await copyText(t)){ man.hidden = true; manOk.hidden = true; setLocked(false); }
+    else { man.value = t; man.hidden = false; manOk.hidden = false; man.focus(); man.select(); }
+  });
+  manOk.addEventListener("click", () => { man.hidden = true; manOk.hidden = true; setLocked(false); });
   btn.addEventListener("click", () => {
     const n = nominal(); if(n <= 0) return;
     if(!orderPrecheck()) return;
@@ -6080,7 +6133,13 @@ function qrisDynamic(amount){
     document.getElementById("qrisAmt").textContent = rupiah(n);
     document.getElementById("qrisAmt2").textContent = rupiah(n);
     window.__qrisOpened = n;
+    setLocked(true); man.hidden = true; manOk.hidden = true;
     modal.classList.add("open");
+    // Catat orderan ke kotak masuk admin (otomatis, customer tidak perlu kirim). Gagal pun tidak mengganggu customer.
+    try{
+      fetch("api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+        body: JSON.stringify({ aksi: "kirim", text: window.buildOrderMessage(), total: n }) }).catch(() => {});
+    }catch(e){}
   });
   modal.addEventListener("click", e => { if(e.target === modal || e.target.closest("[data-qris-close]")) close(); });
   document.getElementById("qrisWa").addEventListener("click", () => { close(); document.getElementById("orderBtn").click(); });
