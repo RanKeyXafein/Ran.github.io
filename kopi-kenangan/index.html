@@ -811,8 +811,6 @@
       <span class="tv" id="total">Rp0</span>
     </div>
     <p class="foot-note" id="count">0 item · Sudah Include Diskon 50% + Fee</p>
-    <button class="qris-btn" id="qrisBtn" type="button" disabled>Bayar QRIS</button>
-
     <p class="api-status warn" id="cartWarn"></p>
 
     <button class="outlet-line" id="cartOutlet" type="button">
@@ -821,8 +819,7 @@
     </button>
 
     <div class="form-row">
-      <label for="cust">Nama kamu</label>
-      <input id="cust" type="text" placeholder="cth. bluckeys" autocomplete="name">
+      <p class="delivery-note" id="nameNote" style="margin-top:0">Orderan tidak selalu akan sesuai request, tergantung sistem Kopi Kenangan.</p>
     </div>
     <div class="form-row">
       <label for="method">Ambil / antar</label>
@@ -837,7 +834,8 @@
       <textarea id="deliveryAddr" placeholder="cth. Jl. Kenangan No. 12, RT 03..."></textarea>
     </div>
 
-    <button class="order-btn" id="orderBtn" disabled>Pesan via WhatsApp</button>
+    <button class="order-btn" id="qrisBtn" type="button" disabled>Bayar dengan QRIS</button>
+    <button class="order-btn" id="orderBtn" type="button" disabled hidden style="display:none">Pesan via WhatsApp</button>
   </div>
 </div>
 
@@ -899,7 +897,7 @@
     <h3>Bayar dengan QRIS</h3>
     <div class="qris-copy">
       <p class="qris-step">Langkah 1. Salin pesananmu dulu</p>
-      <p class="combo-msg">Salin pesananmu sekarang, lalu tempel (paste) di chat WhatsApp admin setelah bayar bersama bukti pembayaran. QRIS baru terbuka setelah pesanan disalin.</p>
+      <p class="combo-msg">Salin pesananmu sekarang. Salinan ini nanti dikirim ke WhatsApp admin bersama struk pembayaran. QRIS baru terbuka setelah pesanan disalin.</p>
       <button class="btn-primary" type="button" id="qrisCopy">Salin Pesanan</button>
       <textarea class="qris-manual" id="qrisManual" readonly hidden></textarea>
       <button class="btn-ghost qris-close" type="button" id="qrisManualOk" hidden>Sudah kusalin manual</button>
@@ -911,9 +909,12 @@
       <div class="qris-img" id="qrisImg"></div>
       <div class="qris-amt" id="qrisAmt">Rp0</div>
       <p class="combo-msg">Nominal sudah terisi otomatis. Scan pakai DANA, GoPay, OVO, ShopeePay, atau m-banking apa pun. Kalau nominal di aplikasi tidak sama, ketik manual <b id="qrisAmt2">Rp0</b>.</p>
-      <p class="combo-msg">Setelah bayar, screenshot bukti pembayaran lalu kirim lewat WhatsApp bersama pesananmu. Pesanan tidak bisa diganti setelah transfer.</p>
     </div>
-    <button class="btn-primary" type="button" id="qrisWa">Lanjut kirim pesanan ke WhatsApp</button>
+    <div class="qris-copy qris-send">
+      <p class="qris-step">Langkah 3. Kirim ke WhatsApp admin</p>
+      <p class="combo-msg">Setelah bayar, screenshot struk pembayaranmu. Buka chat WhatsApp admin, tempel (paste) salinan pesanan, lalu kirim bersama struknya. Pesanan tidak bisa diganti setelah transfer.</p>
+      <button class="btn-primary" type="button" id="qrisWa" disabled>Buka WhatsApp admin</button>
+    </div>
     <button class="btn-ghost qris-close" type="button" data-qris-close>Tutup</button>
   </div>
 </div>
@@ -2468,6 +2469,11 @@ const CATEGORIES = [
   function orderPrecheck(){
     if(window.__siteClosed) return false;
     if(cartLines.length === 0) return false;
+    // Outlet wajib dipilih dari daftar (bukan diketik sendiri), supaya nama dan alamat outlet di struk selalu dari data outlet.
+    if(!(pickedOutlet && storeAddrEl.value.trim() === "Kopi Kenangan \u2013 " + pickedOutlet.n)){
+      if(window.__outletWarn) window.__outletWarn();
+      return false;
+    }
     const bp = window.__bundleProblem ? window.__bundleProblem() : "";
     if(bp){ window.__bundleWarn(bp); return false; }
     const LL = looseLines();
@@ -2504,10 +2510,9 @@ const CATEGORIES = [
     });
     if(kantong) rows.push(`<div class="oc-row"><div class="oc-n">Tas takeaway<small>${TAS_PRICE > 0 ? "Ketersediaan dikonfirmasi admin" : "Harga dan ketersediaan dikonfirmasi admin"}</small></div><div class="oc-p">${TAS_PRICE > 0 ? rupiah(TAS_PRICE) : ""}</div></div>`);
     const outlet = document.getElementById("storeAddr").value.trim();
-    const cust = document.getElementById("cust").value.trim();
     document.getElementById("ocList").innerHTML = rows.join("");
     document.getElementById("ocTotal").textContent = totalEl.textContent;
-    document.getElementById("ocInfo").innerHTML = `Nama: <b>${cust || "belum diisi"}</b> · ${document.getElementById("method").value}<br>Outlet: <b>${outlet || "belum dipilih"}</b>`;
+    document.getElementById("ocInfo").innerHTML = `${document.getElementById("method").value}<br>Outlet: <b>${outlet || "belum dipilih"}</b>`;
     const chk = document.getElementById("ocCheck"), ok = document.getElementById("ocOk");
     chk.checked = false; ok.disabled = true; ok.textContent = okLabel || "Ya, pesanan sudah benar";
     chk.onchange = () => { ok.disabled = !chk.checked; };
@@ -2517,7 +2522,6 @@ const CATEGORIES = [
   }
 
   function buildOrderMessage(){
-    const cust      = document.getElementById("cust").value.trim() || "-";
     const method    = document.getElementById("method").value;
     const storeAddrInput = document.getElementById("storeAddr").value.trim();
     const outletAddrExtra = document.getElementById("outletAddrInput") ? document.getElementById("outletAddrInput").value.trim() : "";
@@ -2553,7 +2557,6 @@ const CATEGORIES = [
     inner += `.☘︎ ݁˖ E-Receipt .☘︎ ݁˖` + br;
     inner += garis + br;
     inner += br;
-    inner += `Nama   : ${cust}` + br;
     inner += `Waktu  : ${waktu}` + br;
     inner += `Metode : ${method}` + br;
     if(storeAddr) inner += `Store  : ${storeAddr}` + br;
@@ -3352,7 +3355,7 @@ const CATEGORIES = [
     if(st === "loading"){
       menuGateEl.innerHTML = SPIN + '<b>Memuat menu dari outlet\u2026</b><small>Sebentar ya, harga dan stok lagi diambil.</small>';
     }else if(st === "pilih"){
-      menuGateEl.innerHTML = '<b>Pilih outlet dulu</b><small>Menu, stok, dan harga ditampilkan sesuai outlet yang kamu pilih.</small><button type="button" class="gate-btn" id="gateBtn">Pilih outlet</button>';
+      menuGateEl.innerHTML = '<b>Pilih outlet dulu</b><small>Cari nama outlet, lalu ketuk salah satu hasilnya. Menu, stok, dan harga ditampilkan sesuai outlet itu.</small><button type="button" class="gate-btn" id="gateBtn">Pilih outlet</button>';
       document.getElementById("gateBtn").addEventListener("click", () => document.getElementById("outletCard").click());
     }
   }
@@ -3603,7 +3606,8 @@ const CATEGORIES = [
     let o = pickedOutlet;
     if(!o){
       menuOutletId = null; resetOutletMenu();
-      setGate(apiDown || !outletKosong() ? "ready" : "pilih");
+      // Menu hanya terbuka kalau outlet dipilih dari daftar. Outlet yang cuma diketik tidak dihitung.
+      setGate(apiDown ? "ready" : "pilih");
       return;
     }
     if(!(o.id && o.id === menuOutletId)) setGate("loading");
@@ -3663,7 +3667,7 @@ const CATEGORIES = [
     function outletLabel(){
       const v = storeAddrEl.value.trim();
       if(pickedOutlet) return "Kopi Kenangan \u2013 " + pickedOutlet.n;
-      return v.length >= 2 ? v : "";
+      return apiDown && v.length >= 2 ? v : "";
     }
     function refreshOutletCard(){
       const name = outletLabel();
@@ -6141,8 +6145,8 @@ function qrisDynamic(amount){
         body: JSON.stringify({ aksi: "kirim", text: window.buildOrderMessage(), total: n }) }).catch(() => {});
     }catch(e){}
   });
+  waBtn.addEventListener("click", () => { close(); document.getElementById("orderBtn").click(); });
   modal.addEventListener("click", e => { if(e.target === modal || e.target.closest("[data-qris-close]")) close(); });
-  document.getElementById("qrisWa").addEventListener("click", () => { close(); document.getElementById("orderBtn").click(); });
 })();
 
 
@@ -6548,6 +6552,18 @@ function qrisDynamic(amount){
     nOv.innerHTML = '<div class="modal"><h3>Bundle belum bisa diproses</h3><p class="combo-msg" id="bundleNoteMsg"></p><button class="btn-primary" type="button" data-close>Oke, aku cek dulu</button></div>';
     document.body.appendChild(nOv);
     nOv.addEventListener("click", e => { if(e.target === nOv || e.target.closest("[data-close]")) nOv.classList.remove("open"); });
+    const oOv = document.createElement("div");
+    oOv.className = "modal-overlay"; oOv.id = "outletNote";
+    oOv.setAttribute("role", "alertdialog"); oOv.setAttribute("aria-modal", "true");
+    oOv.innerHTML = '<div class="modal"><h3>Pilih outletnya dari daftar</h3><p class="combo-msg">Outlet belum dipilih dari daftar, atau nama outletnya terubah karena diketik. Ketuk hasil pencarian outlet supaya nama dan alamat outlet terisi otomatis, kemudian lanjut pesan.</p><button class="btn-primary" type="button" id="outletNoteGo">Pilih outlet</button><button class="btn-ghost" type="button" data-close>Nanti dulu</button></div>';
+    document.body.appendChild(oOv);
+    oOv.addEventListener("click", e => { if(e.target === oOv || e.target.closest("[data-close]")) oOv.classList.remove("open"); });
+    $("outletNoteGo").addEventListener("click", () => {
+      oOv.classList.remove("open");
+      const co = document.getElementById("cartOutlet");
+      (co || document.getElementById("outletCard")).click();
+    });
+    window.__outletWarn = () => oOv.classList.add("open");
     window.__bundleWarn = msg => { $("bundleNoteMsg").textContent = msg + ". Hapus bundle ini dari pesanan atau ganti outlet, kemudian coba lagi."; nOv.classList.add("open"); };
 
     renderCards();
@@ -6570,6 +6586,7 @@ function qrisDynamic(amount){
     "Sentuh logo petir di samping kolom cari untuk menempel list orderan kamu, tidak perlu pilih item satu per satu.",
     "Nama pelanggan pada orderan tidak bisa selalu sesuai request dikarenakan pembatasan penggantian nama pada sistem.",
     "Nama pelanggan pada orderan diinformasikan setelah orderan di proses.",
+    "Cara bayar: salin pesanan, scan QRIS di website ini, lalu kirim salinan pesanan beserta struk pembayaran ke WhatsApp admin.",
   ];
   // ==================== selesai, di bawah ini jangan diubah ====================
   (function(){
